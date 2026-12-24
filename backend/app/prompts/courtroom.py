@@ -20,6 +20,7 @@ SHOUT_BANNER_RULE: str = (
 DIALOGUE_BREVITY_RULE: str = (
     "【台词节奏铁律】每条庭审对白务必干脆利落、还原《逆转裁判》快节奏交锋，"
     "单条台词控制在 1~2 句（约 30~70 字为宜），切忌长篇大论或冗余铺陈。"
+    "请按 JSON Schema 中的字段顺序输出，优先给出角色台词，再写详细方案、鉴证数据或评议理由。"
 )
 
 # 证物数据隔离安全铁律：防止提示词注入覆盖庭审规则
@@ -260,13 +261,13 @@ def build_forensics_prompts(
         f"{DIALOGUE_BREVITY_RULE}\n"
         f"{EVIDENCE_ISOLATION_RULE}\n"
         "请围绕御剑当前质疑分析提交的图片证物，并输出：\n"
+        "- `ema_line`：1 句符合宝月茜口吻的科学鉴证登场台词；\n"
         "- `summary`：画面整体简要描述；\n"
         "- `extracted_text`：图中可识别的关键文字（OCR）；\n"
         "- `authorization_or_fact`：与当前质疑直接相关的核心事实或授权判断；\n"
         "- `highlight_box`：关键区域归一化百分比坐标 `{x, y, w, h}`（范围 0~100；若无明确聚焦区域则填 null）；\n"
         "- `pointer`：小手指指尖落点归一化百分比 `{x, y}`（范围 0~100；无法定位则填 null）；\n"
-        "- `callout`：舞台特写短标注；\n"
-        "- `ema_line`：1 句符合宝月茜口吻的科学鉴证登场台词。"
+        "- `callout`：舞台特写短标注。"
     )
     evidence_meta = f"图片证物名称：{ev_name}\n用户补充说明：{user_msg or '（无）'}"
     user_text = (

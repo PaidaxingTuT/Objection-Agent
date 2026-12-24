@@ -22,9 +22,9 @@ class PhoenixRebuttalOutput(BaseModel):
 
 class EdgeworthReviewOutput(BaseModel):
     should_object: bool
+    lines: list[str] = Field(..., min_length=1)
     category: Literal["none", "ambiguous", "logic_flaw", "high_risk"] = "ambiguous"
     objection_points: list[str] = Field(default_factory=list)
-    lines: list[str] = Field(..., min_length=1)
     pose: Literal["pointing", "desk_slam", "confident", "normal"] = "desk_slam"
 
 
@@ -40,8 +40,8 @@ class EdgeworthBadgeOutput(BaseModel):
 
 
 class EdgeworthFollowupOutput(BaseModel):
-    objection_points: list[str] = Field(default_factory=list)
     lines: list[str] = Field(..., min_length=1)
+    objection_points: list[str] = Field(default_factory=list)
     pose: Literal["pointing", "desk_slam", "confident"] = "desk_slam"
 
 
@@ -58,18 +58,18 @@ class RawPointer(BaseModel):
 
 
 class ForensicsVisionOutput(BaseModel):
+    ema_line: str
     summary: str
     extracted_text: str = ""
     authorization_or_fact: str
     highlight_box: Optional[RawBox] = None
     pointer: Optional[RawPointer] = None
     callout: str = ""
-    ema_line: str
 
 
 class JudgeVerdictOutput(BaseModel):
     accepted: bool
+    judge_lines: list[str] = Field(..., min_length=1)
     reasoning: str
     trigger_autopsy_twist: bool = False
     autopsy_twist_reason: str = ""
-    judge_lines: list[str] = Field(..., min_length=1)

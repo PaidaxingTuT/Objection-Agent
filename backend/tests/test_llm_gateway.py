@@ -106,6 +106,24 @@ async def test_gateway_caches_unsupported_json_object_and_skips_to_level3() -> N
     assert recorded_formats == [None]
 
 
+@pytest.mark.asyncio
+async def test_gateway_retries_without_stream_preserving_supported_format() -> None:
+    requests = []
+
+    async def fake_create(**kwargs: Any) -> Any:
+        requests.append((kwargs["response_format"]["type"], kwargs.get("stream", False)))
+        if kwargs.get("stream"):
+            raise _make_bad_request("stream not supported for this format")
+        return _make_completion('{"answer": "ok"}')
+
+    gateway = LLMGateway(Settings(_env_file=None, openai_api_key="test-key"))
+    gateway._text_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=fake_create)))
+    for _ in range(2):
+        output = await gateway.structured_completion([{"role": "user", "content": "测试"}], _DemoOutput)
+        assert output.answer == "ok"
+    assert requests == [("json_schema", True), ("json_schema", False), ("json_schema", False)]
+
+
 def test_gateway_passes_explicit_timeout_to_async_openai() -> None:
     settings = Settings(openai_api_key="test-key", llm_timeout_seconds=42.5)
     gateway = LLMGateway(settings=settings)

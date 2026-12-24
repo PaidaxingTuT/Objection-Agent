@@ -183,25 +183,27 @@ class LLMGateway:
         if stream_key not in self._no_stream:
             try:
                 response = await client.chat.completions.create(stream=True, **kwargs)
+            except APIStatusError as exc:
+                if not _is_unsupported_format_error(exc) or "stream" not in exc.message.lower():
+                    raise
+            else:
                 if not hasattr(response, "__aiter__"):
                     # 部分兼容接口忽略 stream，直接返回完整消息。
                     return response.choices[0].message.content or ""
                 content = ""
-                async for chunk in response:
-                    if not chunk.choices:
-                        continue
-                    piece = chunk.choices[0].delta.content
-                    if piece:
-                        content += piece
-                        preview.update(content)
+                try:
+                    async for chunk in response:
+                        if not chunk.choices:
+                            continue
+                        piece = chunk.choices[0].delta.content
+                        if piece:
+                            content += piece
+                            preview.update(content)
+                except (httpx.TransportError, APIError) as exc:
+                    raise ValueError("模型响应流中断") from exc
                 if content:
                     return content
                 # 返回普通 JSON 的代理可能被 SDK 当作空 SSE 流读取。
-            except APIStatusError as exc:
-                if not _is_unsupported_format_error(exc) or "stream" not in exc.message.lower():
-                    raise
-            except (httpx.TransportError, APIError) as exc:
-                raise ValueError("模型响应流中断") from exc
             preview.clear()
             self._no_stream.add(stream_key)
         response = await client.chat.completions.create(**kwargs)

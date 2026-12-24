@@ -72,7 +72,11 @@ const CharacterSprite: React.FC<CharacterSpriteProps> = ({
         src={src}
         alt={`${speakerName} - ${poseLabel}`}
         onError={() => setImgFailed(true)}
-        className="pixelated h-[92%] max-w-full object-contain object-bottom select-none portrait:object-[center_35%]"
+        className={`pixelated h-[92%] max-w-full object-contain object-bottom select-none ${
+          speaker === 'judge'
+            ? 'portrait:h-full portrait:w-full portrait:object-cover portrait:object-center'
+            : 'portrait:object-[center_35%]'
+        }`}
         draggable={false}
       />
     </div>

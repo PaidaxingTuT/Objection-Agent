@@ -83,7 +83,7 @@ COORD_MIN: float = 0.0
 COORD_MAX: float = 100.0
 COORD_SUM_TOLERANCE: float = 100.5
 
-# LLM 网关默认超时 与第 3 级结构化提取最大重试次数
+# LLM 网关默认超时与第 3 级结构化提取最大重试次数
 DEFAULT_LLM_TIMEOUT_SEC: float = 45.0
 LLM_LEVEL3_MAX_RETRIES: int = 2
 
