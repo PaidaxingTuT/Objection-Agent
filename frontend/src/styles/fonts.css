@@ -1,0 +1,35 @@
+@font-face {
+  font-family: 'Zpix';
+  src: url('/assets/fonts/zpix.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+.font-pixel {
+  font-family: 'Zpix', 'Press Start 2P', 'MS Gothic', 'SimSun', monospace;
+  font-smooth: never;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+  text-shadow:
+    2px 2px 0 #000000,
+    -1px -1px 0 #000000,
+    1px -1px 0 #000000,
+    -1px 1px 0 #000000;
+}
+
+.font-modern {
+  font-family:
+    'Microsoft YaHei',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Noto Sans SC',
+    'Noto Sans JP',
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+.font-code {
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
+}

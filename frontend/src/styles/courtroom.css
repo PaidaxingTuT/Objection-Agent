@@ -1,0 +1,221 @@
+@import "tailwindcss";
+@import "./fonts.css";
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* 法庭横向平移推拉镜头 */
+.camera-track {
+  display: flex;
+  width: 300%;
+  height: 100%;
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease-out;
+  will-change: transform, filter;
+}
+
+.camera-track.panning {
+  filter: blur(1.4px) saturate(1.08);
+}
+
+.camera-slot {
+  position: relative;
+  width: 33.333333%;
+  height: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+/* 震屏动画 */
+@keyframes court-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12% { transform: translate3d(-7px, -4px, 0); }
+  25% { transform: translate3d(7px, 4px, 0); }
+  37% { transform: translate3d(-6px, 3px, 0); }
+  50% { transform: translate3d(6px, -3px, 0); }
+  62% { transform: translate3d(-4px, 2px, 0); }
+  75% { transform: translate3d(4px, -2px, 0); }
+  88% { transform: translate3d(-2px, 1px, 0); }
+}
+
+.animate-court-shake {
+  animation: court-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* 全屏白闪与红闪 */
+@keyframes flash-white {
+  0% { opacity: 0.95; }
+  40% { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+
+@keyframes flash-red {
+  0% { opacity: 0.75; }
+  35% { opacity: 0.45; }
+  100% { opacity: 0; }
+}
+
+.animate-flash-white {
+  animation: flash-white 0.45s ease-out forwards;
+}
+
+.animate-flash-red {
+  animation: flash-red 0.55s ease-out forwards;
+}
+
+/* 喊话大字弹出动画 */
+@keyframes banner-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.65) rotate(-5deg);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(0.95) rotate(1.5deg);
+  }
+  45% {
+    transform: scale(1.04) rotate(-0.8deg);
+  }
+  65% {
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-banner-slam {
+  animation: banner-slam 0.42s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+}
+
+/* 宣判巨字砸屏动画（原著级冲击缩放） */
+@keyframes verdict-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.45) rotate(-4deg);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(0.93) rotate(1deg);
+  }
+  65% {
+    transform: scale(1.04) rotate(-0.5deg);
+  }
+  82% {
+    transform: scale(0.99) rotate(0.2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-verdict-stamp {
+  animation: verdict-stamp 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 原著风格「无罪」白金天蓝金属浮雕巨字 */
+.verdict-text-not-guilty {
+  background-image: linear-gradient(180deg, #ffffff 0%, #e0f2fe 34%, #7dd3fc 66%, #fef08a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 5px #000000;
+  paint-order: stroke fill;
+  text-shadow: none;
+  filter:
+    drop-shadow(0 6px 0 #0b1933)
+    drop-shadow(0 0 28px rgba(125, 211, 252, 0.95))
+    drop-shadow(0 0 60px rgba(251, 191, 36, 0.65));
+}
+
+/* 原著风格「有罪」熔岩暗红压迫浮雕巨字 */
+.verdict-text-guilty {
+  background-image: linear-gradient(180deg, #fecaca 0%, #ef4444 38%, #b91c1c 74%, #7f1d1d 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 5px #000000;
+  paint-order: stroke fill;
+  text-shadow: none;
+  filter:
+    drop-shadow(0 7px 0 #1f0407)
+    drop-shadow(0 0 32px rgba(239, 68, 68, 0.95))
+    drop-shadow(0 0 68px rgba(153, 27, 27, 0.85));
+}
+
+/* 指证小手指弹跳动画 */
+@keyframes pointer-bounce {
+  0%, 100% {
+    transform: translate(-18%, -12%) scale(1);
+  }
+  50% {
+    transform: translate(-8%, -26%) scale(1.06);
+  }
+}
+
+.animate-pointer-bounce {
+  animation: pointer-bounce 0.65s ease-in-out infinite;
+}
+
+/* 血条扣血闪烁动画 */
+@keyframes hp-damage-blink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  25% { opacity: 0.25; transform: scale(1.25); }
+  50% { opacity: 1; transform: scale(0.9); }
+  75% { opacity: 0.25; transform: scale(1.15); }
+}
+
+.animate-hp-damage {
+  animation: hp-damage-blink 0.55s ease-in-out;
+}
+
+/* 开庭首屏：轻度法庭边缘暗角（保持背后整屏法院清晰可见） */
+.court-spotlight-vignette {
+  background: radial-gradient(
+    ellipse 78% 72% at 50% 48%,
+    rgba(8, 17, 36, 0.06) 0%,
+    rgba(8, 17, 36, 0.28) 65%,
+    rgba(4, 9, 20, 0.62) 100%
+  );
+}
+
+/* 开庭首屏：NDS 法庭卷宗双层金红木硬像素边框 */
+.court-panel-frame {
+  border: 2px solid #f59e0b;
+  box-shadow:
+    inset 0 0 0 2px #1e3a8a,
+    0 0 0 3px #451a03,
+    0 0 0 5px #b45309,
+    0 20px 52px rgba(0, 0, 0, 0.9);
+}
+
+/* 开庭首屏：NDS 下屏立体触控按钮质感 */
+.court-nds-btn {
+  border-width: 2px;
+  border-bottom-width: 5px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.65);
+  transition: transform 90ms ease, filter 120ms ease, box-shadow 90ms ease;
+}
+
+.court-nds-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.court-nds-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
+}
+
+/* 开庭首屏：中央徽章与弹字微浮光晕 */
+@keyframes court-emblem-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+.animate-court-emblem {
+  animation: court-emblem-float 2.8s ease-in-out infinite;
+}
