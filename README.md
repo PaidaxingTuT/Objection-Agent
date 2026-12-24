@@ -123,4 +123,10 @@ uv run pytest
 
 ## 法庭素材
 
-`src/` 目录集中存放法庭舞台使用的背景、角色立绘、BGM/SFX、三语喊话图片与语音、UI 演出组件及 Zpix 像素字体，来源与清单说明见 `src/README.md`。其中 `src/portable-objection/` 素材遵循其自带的 MIT License（见 `src/portable-objection/LICENSE`）。
+`src/` 目录集中存放法庭舞台使用的背景、角色立绘、BGM/SFX、三语喊话图片与语音、UI 演出组件及 Zpix 像素字体。
+
+## 开源协议
+
+本项目的原创代码和文档采用 [MIT 许可证](LICENSE)。
+
+第三方依赖及图片、音频、字体等素材适用各自的许可条款。`src/portable-objection/` 保留其[原始 MIT 许可证](src/portable-objection/LICENSE)。
