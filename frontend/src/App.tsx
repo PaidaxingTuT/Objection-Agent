@@ -49,6 +49,8 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [evidenceOpen, session]);
 
+  const verdictScene = session.snapshot.verdict !== null &&
+    (session.snapshot.showConfetti || session.snapshot.trialFinished);
   const canInteract =
     session.snapshot.awaitUser &&
     !session.snapshot.isProcessing &&
@@ -73,22 +75,33 @@ export const App: React.FC = () => {
       ) : (
         /* 全屏沉浸式法庭舞台视口 */
         <div className="relative h-dvh w-full overflow-hidden bg-black">
-          {/* 顶部浮动游戏 HUD（左血条 + 右控制键，不遮挡中央舞台） */}
-          <TopBar
-            dict={dict}
-            langSettings={langSettings}
-            onSetUiLang={setUiLang}
-            onSetVoiceLang={setVoiceLang}
-            hp={session.snapshot.hp}
-            hpDamagedKey={session.snapshot.hpDamagedKey}
-            volume={session.volume}
-            muted={session.muted}
-            onVolumeChange={session.setVolume}
-            onToggleMute={session.toggleMute}
-            autoPlay={session.autoPlay}
-            onToggleAutoPlay={() => session.setAutoPlay((v) => !v)}
-            onRestart={session.handleRestart}
-          />
+          {/* 宣判结束后只保留法庭全景，点击画面或用键盘激活即可重新开庭。 */}
+          {verdictScene ? (
+            session.snapshot.trialFinished && (
+              <button
+                type="button"
+                className="absolute inset-0 z-40 cursor-pointer"
+                aria-label={dict.trialEnd.newTrial}
+                onClick={session.handleRestart}
+              />
+            )
+          ) : (
+            <TopBar
+              dict={dict}
+              langSettings={langSettings}
+              onSetUiLang={setUiLang}
+              onSetVoiceLang={setVoiceLang}
+              hp={session.snapshot.hp}
+              hpDamagedKey={session.snapshot.hpDamagedKey}
+              volume={session.volume}
+              muted={session.muted}
+              onVolumeChange={session.setVolume}
+              onToggleMute={session.toggleMute}
+              autoPlay={session.autoPlay}
+              onToggleAutoPlay={() => session.setAutoPlay((v) => !v)}
+              onRestart={session.handleRestart}
+            />
+          )}
 
           {/* 顶部居中异常提示浮条 */}
           {session.errorMsg && (
@@ -99,7 +112,7 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* 全屏 5 层像素法庭主舞台（对话框稳居底部输入栏/结案栏正上方） */}
+          {/* 回复栏紧贴发言框上方，发言框始终位于底部。 */}
           <main className="h-full w-full">
             <CourtroomStage
               snapshot={session.snapshot}
@@ -110,7 +123,7 @@ export const App: React.FC = () => {
               reconnectAttempt={session.reconnectAttempt}
               onAdvance={session.handleAdvance}
               onPageLength={session.setPageLength}
-              bottomPanel={
+              controlPanel={
                 session.snapshot.trialFinished || session.snapshot.currentEvent?.trial_finished ? (
                   <TrialEndBar
                     verdict={session.snapshot.verdict}

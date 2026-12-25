@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import type { Lang } from '../types/protocol';
 import type { StageSnapshot } from '../engine/eventQueue';
+import { isVerdictBanner } from '../engine/assetMap';
 import type { LocaleDict } from '../i18n/locales/zh';
 import { CameraTrack } from './CameraTrack';
 import { BannerOverlay } from './BannerOverlay';
@@ -18,7 +19,7 @@ interface CourtroomStageProps {
   reconnectAttempt: number;
   onAdvance: () => void;
   onPageLength: (length: number) => void;
-  bottomPanel?: React.ReactNode;
+  controlPanel?: React.ReactNode;
 }
 
 export const CourtroomStage: React.FC<CourtroomStageProps> = ({
@@ -30,10 +31,33 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
   reconnectAttempt,
   onAdvance,
   onPageLength,
-  bottomPanel,
+  controlPanel,
 }) => {
   const panelVisible = snapshot.awaitUser || snapshot.trialFinished;
-  const reservePanel = panelVisible || snapshot.currentEvent?.await_user || snapshot.currentEvent?.trial_finished;
+  const reservePanel = !isVerdictBanner(snapshot.currentEvent?.banner) &&
+    (panelVisible || snapshot.currentEvent?.await_user || snapshot.currentEvent?.trial_finished);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const dialogueRef = useRef<HTMLDivElement>(null);
+  const showDialogue = snapshot.dialogueVisible && !snapshot.activeBanner && !snapshot.showGavel;
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const space = dialogueRef.current;
+    const dialogue = space?.firstElementChild as HTMLElement | null;
+    if (!panel || !space || !dialogue) return;
+
+    // 面板在布局中占位用于分页，视觉上移到发言框正上方，保持两者间距。
+    const positionPanel = () => {
+      const freeSpace = Math.max(0, space.clientHeight - dialogue.offsetHeight);
+      panel.style.transform = `translateY(${freeSpace}px)`;
+    };
+    positionPanel();
+    const observer = new ResizeObserver(positionPanel);
+    observer.observe(space);
+    observer.observe(panel);
+    observer.observe(dialogue);
+    return () => observer.disconnect();
+  }, [reservePanel, showDialogue, snapshot.shakeKey]);
 
   return (
     <div
@@ -87,11 +111,16 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
         />
       )}
 
-      {/* 第 5 层：底部垂直堆叠区（经典 NDS 对话框稳居输入框/结案栏正上方，零重叠） */}
-      <div className="pointer-events-none absolute inset-x-0 top-[92px] bottom-0 z-30 flex flex-col items-center justify-end gap-2.5 px-3 pb-3 sm:top-[60px] sm:px-6 sm:pb-4 [@media(max-height:450px)]:top-[54px]">
-        <div className="flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-end">
+      {/* 第 5 层：操作面板紧贴发言框上方，发言框始终锚定舞台底边。 */}
+      <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center gap-2.5 px-3 pt-[92px] pb-3 sm:px-6 sm:pt-[60px] sm:pb-4 [@media(max-height:450px)]:pt-[54px]">
+        {reservePanel && (
+          <div ref={panelRef} className={`w-full max-w-5xl shrink-0 ${panelVisible ? '' : 'invisible'}`}>
+            {controlPanel}
+          </div>
+        )}
+        <div ref={dialogueRef} className="flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-end">
           <DialogueBox
-            visible={snapshot.dialogueVisible && !snapshot.activeBanner && !snapshot.showGavel}
+            visible={showDialogue}
             speaker={snapshot.speaker}
             text={snapshot.displayedText}
             fullText={snapshot.fullText}
@@ -102,12 +131,6 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
             onAdvance={onAdvance}
           />
         </div>
-        {/* 提前预留输入栏或结案栏的实际高度，最后一页打完后再显示。 */}
-        {reservePanel && (
-          <div className={`w-full max-w-5xl shrink-0 ${panelVisible ? '' : 'invisible'}`}>
-            {bottomPanel}
-          </div>
-        )}
       </div>
 
       {/* 等待服务端首条事件时的居中提示徽章 */}
