@@ -2,7 +2,7 @@
 
 <img src="docs/images/banner.png" alt="Objection-Agent Banner" width="100%" />
 
-# ⚖️ Objection-Agent
+# Objection-Agent
 
 **《逆转裁判》风格多 Agent 对抗式审查 + Human-in-the-Loop 像素法庭 Web 应用**
 
@@ -16,7 +16,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/PaidaxingTuT/Objection-Agent?style=flat-square&color=f5c542)](https://github.com/PaidaxingTuT/Objection-Agent/stargazers)
 [![Last Commit](https://img.shields.io/github/last-commit/PaidaxingTuT/Objection-Agent?style=flat-square&color=4f8ef7)](https://github.com/PaidaxingTuT/Objection-Agent/commits/main)
 
-[核心玩法](#-核心玩法) · [实机画面](#-实机画面预览) · [核心亮点](#-核心亮点) · [系统架构](#-系统架构) · [快速开始](#-快速开始) · [API 概览](#-api-概览)
+[核心玩法](#核心玩法) · [实机画面](#实机画面预览) · [核心亮点](#核心亮点) · [系统架构](#系统架构) · [快速开始](#快速开始) · [API 概览](#api-概览)
 
 </div>
 
@@ -31,7 +31,7 @@
 
 ---
 
-## 🎮 实机画面预览
+## 实机画面预览
 
 | 检察席对抗质证（斜纹蓝血条 + `Zpix` 像素对话框） | 原著级全屏「无罪」宣判与彩带纸屑 |
 | :---: | :---: |
@@ -39,7 +39,7 @@
 
 ---
 
-## ⚖️ 核心玩法
+## 核心玩法
 
 1. **提出任务，即刻开庭**：在整屏法庭全景起始页输入开发、排错、运维或方案设计任务（可选预置文本/代码/图片证物），点击「开庭！」立即隐藏输入框进入法庭。
 2. **严格拦截，拍桌「异议！」**：成步堂先给出简洁初步方案；御剑怜侍以严格检察官视角逐行深挖 **次生 Bug（如隐式类型错误）**、**需求模糊 (`ambiguous`)**、**逻辑漏洞 (`logic_flaw`)** 与 **高危风险 (`high_risk`)**，拍桌拦截并挂起庭审等待玩家回应。
@@ -51,7 +51,7 @@
 
 ---
 
-## ✨ 核心亮点
+## 核心亮点
 
 - **NDS 像素法庭实机演出**
   - 5 层像素舞台拼装（背景 → `-talk.gif`/`-idle.gif` 动态立绘 → 前景桌台遮挡下半身 → 弹字/木槌/证物特写与闪屏层 → `Zpix` 像素对话框），全链路 `image-rendering: pixelated`。
@@ -73,7 +73,7 @@
 
 ---
 
-## 🏗️ 系统架构
+## 系统架构
 
 ```mermaid
 flowchart LR
@@ -105,7 +105,7 @@ flowchart LR
 
 ---
 
-## 🛠️ 技术栈
+## 技术栈
 
 | 层级 | 技术选型 |
 | :--- | :--- |
@@ -115,7 +115,7 @@ flowchart LR
 | **质量保障** | `pytest` + `pytest-asyncio` + `httpx`（后端 47 项单测）· `tsc --noEmit && vite build`（前端严格类型检查） |
 
 <details>
-<summary><b>📂 展开查看完整项目目录结构</b></summary>
+<summary><b>展开查看完整项目目录结构</b></summary>
 
 ```text
 Objection-Agent/
@@ -162,7 +162,7 @@ Objection-Agent/
 
 ---
 
-## 🚀 快速开始
+## 快速开始
 
 ### 环境要求
 
@@ -205,7 +205,7 @@ npm run dev
 
 ---
 
-## ⚙️ 环境变量说明（`backend/.env`）
+## 环境变量说明（`backend/.env`）
 
 | 变量名 | 必填 | 默认值 | 说明 |
 | :--- | :---: | :--- | :--- |
@@ -220,7 +220,7 @@ npm run dev
 
 ---
 
-## 📡 API 概览
+## API 概览
 
 | 方法与路径 | 说明 |
 | :--- | :--- |
@@ -231,7 +231,7 @@ npm run dev
 
 ---
 
-## 🧪 测试与构建验证
+## 测试与构建验证
 
 ```bash
 # 后端全量单元测试（47 项，无需真实 API Key）
@@ -245,7 +245,7 @@ npm run build
 
 ---
 
-## 🤝 参与贡献
+## 参与贡献
 
 欢迎提交 Issue 或 Pull Request！建议流程：
 1. Fork 本仓库并创建特性分支（`git checkout -b feat/your-feature`）；
@@ -255,13 +255,13 @@ npm run build
 
 ---
 
-## 🙏 致谢与素材声明
+## 致谢与素材声明
 
 - 根目录 `src/` 包含用于本地演示与还原《逆转裁判》视觉/听觉风格的像素立绘、背景、弹字、音效及 `Zpix` 像素字体，仅作学习与非商业技术展示用途；相关角色与原作版权归 **Capcom** 所有。
 - 像素中文字体采用开源项目 [Zpix（最像素）](https://github.com/SolidZORO/zpix-pixel-font)。
 
 ---
 
-## 📄 开源协议
+## 开源协议
 
 本项目代码基于 [MIT License](LICENSE) 开源。
