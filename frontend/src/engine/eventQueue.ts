@@ -118,6 +118,7 @@ export class EventQueueController {
   private autoPlay = false;
 
   // 当前事件的打字机跳过与步进控制句柄
+  private pageLength = 0;
   private skipTypingResolve: (() => void) | null = null;
   private advanceResolve: (() => void) | null = null;
   private autoAdvanceTimer: number | null = null;
@@ -153,7 +154,7 @@ export class EventQueueController {
 
   setAutoPlay(enabled: boolean) {
     this.autoPlay = enabled;
-    if (enabled && this.snapshot.waitingForAdvance && this.advanceResolve) {
+    if (enabled && this.snapshot.waitingForAdvance) {
       this.scheduleAutoAdvance();
     } else if (!enabled && this.autoAdvanceTimer !== null) {
       window.clearTimeout(this.autoAdvanceTimer);
@@ -365,7 +366,31 @@ export class EventQueueController {
     }
   }
 
+  /** 对话框按实际排版报告可见长度。窗口缩小时，已打完的页也允许继续翻读。 */
+  setPageLength = (length: number) => {
+    const { fullText, displayedText, isTypingComplete } = this.snapshot;
+    this.pageLength = length;
+    if (!isTypingComplete) {
+      if (displayedText.length >= length) this.skipTypingResolve?.();
+      return;
+    }
+    if (length !== displayedText.length) {
+      this.emit({
+        displayedText: fullText.slice(0, length),
+        waitingForAdvance: length < fullText.length || Boolean(this.advanceResolve),
+      });
+      if (this.autoPlay && this.snapshot.waitingForAdvance) this.scheduleAutoAdvance();
+    }
+  };
+
   handleUserAdvance() {
+    const { fullText, displayedText, isTypingComplete } = this.snapshot;
+    if (isTypingComplete && displayedText.length < fullText.length) {
+      const rest = fullText.slice(displayedText.length);
+      this.emit({ fullText: rest, displayedText: rest, waitingForAdvance: Boolean(this.advanceResolve) });
+      if (this.autoPlay && this.advanceResolve) this.scheduleAutoAdvance();
+      return;
+    }
     if (this.skipTypingResolve) {
       const fn = this.skipTypingResolve;
       this.skipTypingResolve = null;
@@ -396,11 +421,7 @@ export class EventQueueController {
   private scheduleAutoAdvance() {
     this.clearAutoAdvanceTimer();
     this.autoAdvanceTimer = window.setTimeout(() => {
-      if (this.advanceResolve) {
-        const fn = this.advanceResolve;
-        this.advanceResolve = null;
-        fn();
-      }
+      if (this.snapshot.waitingForAdvance) this.handleUserAdvance();
     }, AUTOPLAY_DELAY_MS);
   }
 
@@ -665,8 +686,20 @@ export class EventQueueController {
     }
   }
 
-  private runTypewriter(text: string, speaker: SpeakerId, myRunId: number): Promise<void> {
+  private async runTypewriter(text: string, speaker: SpeakerId, myRunId: number) {
+    // 分页只影响正文。整条事件的镜头、音效和解锁操作仍各执行一次。
+    let remaining = text;
+    while (remaining && this.runId === myRunId) {
+      const count = await this.typePage(remaining, speaker, myRunId);
+      if (this.runId !== myRunId) return;
+      remaining = remaining.slice(count);
+      if (remaining) await this.waitForAdvance(myRunId);
+    }
+  }
+
+  private typePage(text: string, speaker: SpeakerId, myRunId: number): Promise<number> {
     const gender = CHARACTER_THEMES[speaker]?.gender ?? 'male';
+    this.pageLength = text.length;
     this.emit({
       dialogueVisible: true,
       fullText: text,
@@ -688,15 +721,17 @@ export class EventQueueController {
           window.clearTimeout(timer);
           timer = null;
         }
-        this.skipTypingResolve = null;
+        const page = text.slice(0, this.pageLength);
         if (this.runId === myRunId) {
+          this.skipTypingResolve = null;
           this.emit({
-            displayedText: text,
+            fullText: page,
+            displayedText: page,
             isTypingComplete: true,
             isTalking: false,
           });
         }
-        resolve();
+        resolve(page.length);
       };
 
       this.skipTypingResolve = finishNow;
@@ -714,7 +749,7 @@ export class EventQueueController {
           audioManager.playBlip(gender);
         }
 
-        if (index >= text.length) {
+        if (index >= this.pageLength) {
           finishNow();
           return;
         }

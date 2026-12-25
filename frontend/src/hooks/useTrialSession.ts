@@ -333,6 +333,7 @@ export function useTrialSession(uiLang: Lang, voiceLang: Lang) {
     handleHoldIt,
     handlePresentEvidence,
     handleAdvance,
+    setPageLength: queueRef.current.setPageLength,
     handleRestart,
   };
 }

@@ -17,6 +17,7 @@ interface CourtroomStageProps {
   streamStatus: 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
   reconnectAttempt: number;
   onAdvance: () => void;
+  onPageLength: (length: number) => void;
   bottomPanel?: React.ReactNode;
 }
 
@@ -28,8 +29,12 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
   streamStatus,
   reconnectAttempt,
   onAdvance,
+  onPageLength,
   bottomPanel,
 }) => {
+  const panelVisible = snapshot.awaitUser || snapshot.trialFinished;
+  const reservePanel = panelVisible || snapshot.currentEvent?.await_user || snapshot.currentEvent?.trial_finished;
+
   return (
     <div
       key={snapshot.shakeKey}
@@ -83,17 +88,26 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
       )}
 
       {/* 第 5 层：底部垂直堆叠区（经典 NDS 对话框稳居输入框/结案栏正上方，零重叠） */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2.5 px-3 pb-3 sm:px-6 sm:pb-4">
-        <DialogueBox
-          visible={snapshot.dialogueVisible && !snapshot.activeBanner && !snapshot.showGavel}
-          speaker={snapshot.speaker}
-          text={snapshot.displayedText}
-          isTypingComplete={snapshot.isTypingComplete}
-          waitingForAdvance={snapshot.waitingForAdvance}
-          dict={dict}
-          onAdvance={onAdvance}
-        />
-        {bottomPanel}
+      <div className="pointer-events-none absolute inset-x-0 top-[92px] bottom-0 z-30 flex flex-col items-center justify-end gap-2.5 px-3 pb-3 sm:top-[60px] sm:px-6 sm:pb-4 [@media(max-height:450px)]:top-[54px]">
+        <div className="flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-end">
+          <DialogueBox
+            visible={snapshot.dialogueVisible && !snapshot.activeBanner && !snapshot.showGavel}
+            speaker={snapshot.speaker}
+            text={snapshot.displayedText}
+            fullText={snapshot.fullText}
+            onPageLength={onPageLength}
+            isTypingComplete={snapshot.isTypingComplete}
+            waitingForAdvance={snapshot.waitingForAdvance}
+            dict={dict}
+            onAdvance={onAdvance}
+          />
+        </div>
+        {/* 提前预留输入栏或结案栏的实际高度，最后一页打完后再显示。 */}
+        {reservePanel && (
+          <div className={`w-full max-w-5xl shrink-0 ${panelVisible ? '' : 'invisible'}`}>
+            {bottomPanel}
+          </div>
+        )}
       </div>
 
       {/* 等待服务端首条事件时的居中提示徽章 */}

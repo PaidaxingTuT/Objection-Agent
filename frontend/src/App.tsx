@@ -55,7 +55,7 @@ export const App: React.FC = () => {
     !session.snapshot.trialFinished;
 
   return (
-    <div className="min-h-screen w-full bg-[#081124] text-slate-100">
+    <div className="min-h-dvh w-full bg-[#081124] text-slate-100">
       {session.phase === 'start' ? (
         <StartScreen
           dict={dict}
@@ -72,7 +72,7 @@ export const App: React.FC = () => {
         />
       ) : (
         /* 全屏沉浸式法庭舞台视口 */
-        <div className="relative h-screen w-screen overflow-hidden bg-black">
+        <div className="relative h-dvh w-full overflow-hidden bg-black">
           {/* 顶部浮动游戏 HUD（左血条 + 右控制键，不遮挡中央舞台） */}
           <TopBar
             dict={dict}
@@ -109,8 +109,9 @@ export const App: React.FC = () => {
               streamStatus={session.streamStatus}
               reconnectAttempt={session.reconnectAttempt}
               onAdvance={session.handleAdvance}
+              onPageLength={session.setPageLength}
               bottomPanel={
-                session.snapshot.trialFinished ? (
+                session.snapshot.trialFinished || session.snapshot.currentEvent?.trial_finished ? (
                   <TrialEndBar
                     verdict={session.snapshot.verdict}
                     dict={dict}

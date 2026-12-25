@@ -23,9 +23,6 @@ export const ActionBar: React.FC<ActionBarProps> = ({
 }) => {
   const [input, setInput] = useState('');
 
-  // 仅在真正解锁可操作且非提交中时显示，绝不展示灰掉不可用的僵尸输入栏
-  if (!unlocked || submitting) return null;
-
   const handleRebutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = input.trim();
@@ -43,25 +40,29 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   return (
     <section
       className="font-modern pointer-events-auto w-full max-w-5xl"
+      inert={!unlocked || submitting}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="court-panel-frame w-full rounded-sm bg-[#081329]/95 p-3 backdrop-blur-xs">
-        <div className="mb-2 flex items-center justify-between text-xs">
+      <div className="court-panel-frame w-full rounded-sm bg-[#081329]/95 p-3 backdrop-blur-xs [@media(max-height:450px)]:p-1.5">
+        <div className="mb-2 flex items-center justify-between text-xs [@media(max-height:450px)]:sr-only">
           <span className="font-pixel tracking-wide text-amber-200">
             {dict.actionBar.awaitingPrompt}
           </span>
         </div>
 
-        <form onSubmit={handleRebutSubmit} className="flex flex-col gap-2 sm:flex-row">
+        <form
+          onSubmit={handleRebutSubmit}
+          className="flex flex-col gap-2 sm:flex-row [@media(min-width:520px)_and_(max-height:450px)]:flex-row"
+        >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={dict.actionBar.rebutPlaceholder}
-            className="flex-1 rounded-sm border-2 border-blue-400/60 bg-[#050d1e] px-3 py-2 text-sm text-white placeholder-slate-500 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] focus:border-amber-400 focus:outline-none"
+            className="min-w-0 flex-1 rounded-sm border-2 border-blue-400/60 bg-[#050d1e] px-3 py-2 text-sm text-white placeholder-slate-500 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] focus:border-amber-400 focus:outline-none"
           />
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 max-[380px]:[&>button]:px-1.5">
             {/* 反驳陈述 */}
             <button
               type="submit"
