@@ -74,6 +74,7 @@ export const LangSelectorPanel: React.FC<LangSelectorPanelProps> = ({
 
 interface LangPopoverButtonProps extends LangSelectorPanelProps {
   buttonClassName?: string;
+  align?: 'left' | 'right';
 }
 
 /** 统一语言切换按钮与悬浮弹出层（点击外部或再点按钮关闭，不挤压下方布局） */
@@ -83,6 +84,7 @@ export const LangPopoverButton: React.FC<LangPopoverButtonProps> = ({
   onSetUiLang,
   onSetVoiceLang,
   buttonClassName,
+  align = 'right',
 }) => {
   const [open, setOpen] = useState(false);
   const summary = formatLangSummary(langSettings);
@@ -109,7 +111,11 @@ export const LangPopoverButton: React.FC<LangPopoverButtonProps> = ({
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-50 mt-2 w-64 rounded-sm border-2 border-amber-400/75 bg-[#081329]/98 p-3.5 shadow-[0_14px_38px_rgba(0,0,0,0.85)]">
+          <div
+            className={`absolute z-50 mt-2 w-64 rounded-sm border-2 border-amber-400/75 bg-[#081329]/98 p-3.5 shadow-[0_14px_38px_rgba(0,0,0,0.85)] ${
+              align === 'left' ? 'left-0' : 'right-0'
+            }`}
+          >
             <LangSelectorPanel
               dict={dict}
               langSettings={langSettings}

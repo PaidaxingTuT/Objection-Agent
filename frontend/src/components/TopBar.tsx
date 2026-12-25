@@ -48,17 +48,8 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   return (
     <header className="pointer-events-none fixed inset-x-3 top-3 z-40 flex items-start justify-between gap-2 sm:inset-x-4 sm:top-3.5">
-      {/* 左上角：法庭信用度血条 HUD */}
-      <div className="pointer-events-auto">
-        <HealthBar
-          hp={hp}
-          damagedKey={hpDamagedKey}
-          label={dict.topBar.hpLabel}
-        />
-      </div>
-
-      {/* 右上角：紧凑像素风法庭控制 HUD */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+      {/* 左上角：紧凑像素风法庭控制 HUD */}
+      <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
         {/* 自动播放开关 */}
         <button
           type="button"
@@ -100,13 +91,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           />
         </div>
 
-        {/* 语言悬浮面板 */}
+        {/* 语言悬浮面板（左上角向左对齐展开，防溢出屏幕左边缘） */}
         <LangPopoverButton
           dict={dict}
           langSettings={langSettings}
           onSetUiLang={onSetUiLang}
           onSetVoiceLang={onSetVoiceLang}
           buttonClassName={HUD_BTN_BASE}
+          align="left"
         />
 
         {/* 重开庭审 */}
@@ -119,6 +111,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           <RotateCcw className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">{dict.topBar.restart}</span>
         </button>
+      </div>
+
+      {/* 右上角：原著实机位置经典斜纹分段血条 */}
+      <div className="pointer-events-auto pt-0.5">
+        <HealthBar
+          hp={hp}
+          damagedKey={hpDamagedKey}
+          label={dict.topBar.hpLabel}
+        />
       </div>
     </header>
   );

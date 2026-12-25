@@ -10,7 +10,10 @@ import {
   TYPEWRITER_INTERVAL_MS,
   TYPEWRITER_PUNCTUATION_MS,
   TYPEWRITER_START_DELAY_MS,
-  VERDICT_BANNER_DURATION_MS,
+  VERDICT_BURST_MS,
+  VERDICT_CONFETTI_DURATION_MS,
+  VERDICT_HOLD_MS,
+  VERDICT_LEFT_TO_RIGHT_MS,
 } from '../config/constants';
 import type {
   BannerType,
@@ -28,6 +31,8 @@ import {
   stripShoutPrefix,
 } from './assetMap';
 import { audioManager } from './audioManager';
+
+export type VerdictPhase = 'idle' | 'left' | 'both' | 'burst';
 
 export interface ImmediateStagingLines {
   phoenixLine: string;
@@ -48,6 +53,8 @@ export interface StageSnapshot {
   isTypingComplete: boolean;
   waitingForAdvance: boolean;
   activeBanner: BannerType | null;
+  verdictPhase: VerdictPhase;
+  showConfetti: boolean;
   bannerSpeaker: SpeakerId;
   showGavel: boolean;
   evidenceCloseup: EvidenceCloseupData | null;
@@ -80,6 +87,8 @@ export function createInitialSnapshot(initialHp = INITIAL_HP): StageSnapshot {
     isTypingComplete: true,
     waitingForAdvance: false,
     activeBanner: null,
+    verdictPhase: 'idle',
+    showConfetti: false,
     bannerSpeaker: 'phoenix',
     showGavel: false,
     evidenceCloseup: null,
@@ -507,8 +516,8 @@ export class EventQueueController {
       });
     }
 
-    // 3. 裁判长敲槌动画（sfx 为 gavel 或宣判横幅时触发）
-    if (ev.sfx === 'gavel' || verdictBanner) {
+    // 3. 常规裁判长敲槌动画（非宣判事件时播放；宣判事件在 5 拍演出的第 5 拍统一敲槌）
+    if (ev.sfx === 'gavel' && !verdictBanner) {
       this.emit({ showGavel: true, dialogueVisible: false });
       audioManager.playSfx('gavel');
       if (!(await this.sleep(GAVEL_DURATION_MS, myRunId))) return;
@@ -517,7 +526,12 @@ export class EventQueueController {
 
     // 4. BGM 与 SFX 音频调度
     audioManager.playBgm(ev.bgm);
-    if (ev.sfx && ev.sfx !== 'gavel' && !(shout && ev.sfx === 'objection')) {
+    if (
+      ev.sfx &&
+      ev.sfx !== 'gavel' &&
+      !(shout && ev.sfx === 'objection') &&
+      !(verdictBanner && (ev.sfx === 'gallery_cheer' || ev.sfx === 'guilty'))
+    ) {
       audioManager.playSfx(ev.sfx);
     }
 
@@ -532,7 +546,7 @@ export class EventQueueController {
       patchEffects.flashType = 'red';
       patchEffects.flashKey = this.snapshot.flashKey + 1;
       patchEffects.shakeKey = this.snapshot.shakeKey + 1;
-    } else {
+    } else if (!verdictBanner) {
       if (ev.flash) {
         patchEffects.flashType = 'white';
         patchEffects.flashKey = this.snapshot.flashKey + 1;
@@ -545,24 +559,65 @@ export class EventQueueController {
       this.emit(patchEffects);
     }
 
-    // 6. 宣判印章横幅（有罪 / 无罪）
+    // 6. 原著 5 拍宣判演出序列（无罪 / 有罪）
     if (verdictBanner && ev.banner) {
       const verdictVal = ev.banner === 'NOT_GUILTY' ? 'not_guilty' : 'guilty';
+      const impactFlash: 'white' | 'red' = verdictVal === 'not_guilty' ? 'white' : 'red';
+      const impactSfx = verdictVal === 'not_guilty' ? 'dramapound' : 'guilty';
+
+      // 第 1 拍（0ms）：裁判长居中无黑幕，左字砸屏 + 闪光震屏 + 音效
       this.emit({
+        camera: 'judge',
+        speaker: 'judge',
+        pose: 'normal',
+        dialogueVisible: false,
         activeBanner: ev.banner,
+        verdictPhase: 'left',
         bannerSpeaker: ev.speaker,
         verdict: verdictVal,
-        flashType: verdictVal === 'guilty' ? 'red' : 'white',
+        flashType: impactFlash,
         flashKey: this.snapshot.flashKey + 1,
         shakeKey: this.snapshot.shakeKey + 1,
       });
+      audioManager.playSfx(impactSfx);
+      if (!(await this.sleep(VERDICT_LEFT_TO_RIGHT_MS, myRunId))) return;
+
+      // 第 2 拍（+450ms）：右字砸屏 + 闪光震屏 + 音效，双字分立裁判长左右
+      this.emit({
+        verdictPhase: 'both',
+        flashType: impactFlash,
+        flashKey: this.snapshot.flashKey + 1,
+        shakeKey: this.snapshot.shakeKey + 1,
+      });
+      audioManager.playSfx(impactSfx);
+      if (!(await this.sleep(VERDICT_HOLD_MS, myRunId))) return;
+
+      // 第 3 拍（+1500ms）：左右双字向前爆裂放大飞出画面
+      this.emit({ verdictPhase: 'burst' });
+      if (!(await this.sleep(VERDICT_BURST_MS, myRunId))) return;
+      this.emit({ activeBanner: null, verdictPhase: 'idle' });
+
+      // 第 4 拍（无罪专属）：切法庭全景 + 漫天彩色纸屑飘落 + 旁听席欢呼
       if (verdictVal === 'not_guilty') {
+        this.emit({
+          camera: 'overview',
+          showConfetti: true,
+        });
         audioManager.playSfx('gallery_cheer');
-      } else {
-        audioManager.playSfx('guilty');
+        if (!(await this.sleep(VERDICT_CONFETTI_DURATION_MS, myRunId))) return;
+        this.emit({ showConfetti: false });
       }
-      if (!(await this.sleep(VERDICT_BANNER_DURATION_MS, myRunId))) return;
-      this.emit({ activeBanner: null });
+
+      // 第 5 拍：木槌敲击动画 → 切回裁判长准备播报闭庭台词
+      this.emit({ showGavel: true, dialogueVisible: false });
+      audioManager.playSfx('gavel');
+      if (!(await this.sleep(GAVEL_DURATION_MS, myRunId))) return;
+      this.emit({
+        showGavel: false,
+        camera: 'judge',
+        speaker: ev.speaker,
+        pose: ev.pose || 'normal',
+      });
     }
 
     // 7. 证物特写与小手指指认演出

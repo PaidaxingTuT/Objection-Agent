@@ -15,6 +15,10 @@ export const ja: LocaleDict = {
     GUILTY: '有 罪',
     NOT_GUILTY: '無 罪',
   },
+  verdictSplit: {
+    NOT_GUILTY: ['無', '罪'] as readonly [string, string],
+    GUILTY: ['有', '罪'] as readonly [string, string],
+  },
   poses: {
     normal: '通常',
     confident: '自信',

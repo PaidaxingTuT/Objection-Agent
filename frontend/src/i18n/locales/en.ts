@@ -15,6 +15,10 @@ export const en: LocaleDict = {
     GUILTY: 'GUILTY',
     NOT_GUILTY: 'NOT GUILTY',
   },
+  verdictSplit: {
+    NOT_GUILTY: ['NOT', 'GUILTY'] as readonly [string, string],
+    GUILTY: ['GUIL', 'TY'] as readonly [string, string],
+  },
   poses: {
     normal: 'Normal',
     confident: 'Confident',

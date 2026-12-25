@@ -43,7 +43,11 @@ export const BADGE_EVIDENCE_ID = 'badge';
 
 /** 演出节拍与动画时长（毫秒） */
 export const BANNER_DURATION_MS = 860;
-export const VERDICT_BANNER_DURATION_MS = 1100;
+export const VERDICT_LEFT_TO_RIGHT_MS = 450;
+export const VERDICT_HOLD_MS = 1050;
+export const VERDICT_BURST_MS = 360;
+export const VERDICT_CONFETTI_DURATION_MS = 2400;
+export const VERDICT_CONFETTI_COUNT = 84;
 export const CAMERA_PAN_DURATION_MS = 390;
 export const GAVEL_FRAME_1_MS = 160;
 export const GAVEL_FRAME_2_MS = 320;

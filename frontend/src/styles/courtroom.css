@@ -90,60 +90,115 @@
   animation: banner-slam 0.42s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
 }
 
-/* 宣判巨字砸屏动画（原著级冲击缩放） */
-@keyframes verdict-stamp {
+/* 宣判单字重击砸屏动画（第 1 拍左字 / 第 2 拍右字） */
+@keyframes verdict-char-slam {
   0% {
     opacity: 0;
-    transform: scale(2.45) rotate(-4deg);
+    transform: scale(2.6);
   }
-  42% {
+  58% {
     opacity: 1;
-    transform: scale(0.93) rotate(1deg);
+    transform: scale(0.92);
   }
-  65% {
-    transform: scale(1.04) rotate(-0.5deg);
-  }
-  82% {
-    transform: scale(0.99) rotate(0.2deg);
+  80% {
+    transform: scale(1.03);
   }
   100% {
     opacity: 1;
-    transform: scale(1) rotate(0deg);
+    transform: scale(1);
   }
 }
 
-.animate-verdict-stamp {
-  animation: verdict-stamp 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-verdict-char-slam {
+  animation: verdict-char-slam 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* 原著风格「无罪」白金天蓝金属浮雕巨字 */
+/* 第 3 拍：左右双字向前爆裂放大飞出画面 */
+@keyframes verdict-burst-left {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-14vw, -3vh, 0) scale(2.85);
+  }
+}
+
+@keyframes verdict-burst-right {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(14vw, -3vh, 0) scale(2.85);
+  }
+}
+
+.animate-verdict-burst-left {
+  animation: verdict-burst-left 0.36s cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
+}
+
+.animate-verdict-burst-right {
+  animation: verdict-burst-right 0.36s cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
+}
+
+/* 原著风格「无罪」纯白实心 + 响应式极粗纯黑描边巨字（不压黑裁判长背景） */
 .verdict-text-not-guilty {
-  background-image: linear-gradient(180deg, #ffffff 0%, #e0f2fe 34%, #7dd3fc 66%, #fef08a 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-stroke: 5px #000000;
+  color: #ffffff;
+  -webkit-text-stroke: clamp(12px, 1.8vw, 24px) #0a0f1f;
   paint-order: stroke fill;
   text-shadow: none;
   filter:
-    drop-shadow(0 6px 0 #0b1933)
-    drop-shadow(0 0 28px rgba(125, 211, 252, 0.95))
-    drop-shadow(0 0 60px rgba(251, 191, 36, 0.65));
+    drop-shadow(0 clamp(8px, 1vw, 14px) 0 #050814)
+    drop-shadow(0 0 24px rgba(255, 255, 255, 0.5));
 }
 
-/* 原著风格「有罪」熔岩暗红压迫浮雕巨字 */
+/* 原著风格「有罪」深红熔岩渐变 + 响应式极粗纯黑描边巨字 */
 .verdict-text-guilty {
-  background-image: linear-gradient(180deg, #fecaca 0%, #ef4444 38%, #b91c1c 74%, #7f1d1d 100%);
+  background-image: linear-gradient(180deg, #fca5a5 0%, #ef4444 40%, #b91c1c 75%, #7f1d1d 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  -webkit-text-stroke: 5px #000000;
+  -webkit-text-stroke: clamp(12px, 1.8vw, 24px) #0a0f1f;
   paint-order: stroke fill;
   text-shadow: none;
   filter:
-    drop-shadow(0 7px 0 #1f0407)
-    drop-shadow(0 0 32px rgba(239, 68, 68, 0.95))
-    drop-shadow(0 0 68px rgba(153, 27, 27, 0.85));
+    drop-shadow(0 clamp(8px, 1vw, 14px) 0 #1f0407)
+    drop-shadow(0 0 28px rgba(239, 68, 68, 0.78));
+}
+
+/* 第 4 拍：法庭全景漫天彩色纸屑飘落与 3D 翻转 */
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12vh, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(var(--confetti-sway, 24px), 52vh, 0) rotateX(240deg) rotateY(180deg) rotateZ(120deg);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--confetti-sway, 24px) * -0.6), 112vh, 0) rotateX(520deg) rotateY(360deg) rotateZ(280deg);
+  }
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -10%;
+  border-radius: 1px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  animation-name: confetti-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
 }
 
 /* 指证小手指弹跳动画 */
@@ -160,16 +215,41 @@
   animation: pointer-bounce 0.65s ease-in-out infinite;
 }
 
-/* 血条扣血闪烁动画 */
+/* 血条扣血抖动与扣除段红白闪烁动画 */
 @keyframes hp-damage-blink {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  25% { opacity: 0.25; transform: scale(1.25); }
-  50% { opacity: 1; transform: scale(0.9); }
-  75% { opacity: 0.25; transform: scale(1.15); }
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-4px, 0, 0); }
+  36% { transform: translate3d(4px, 0, 0); }
+  54% { transform: translate3d(-3px, 0, 0); }
+  72% { transform: translate3d(3px, 0, 0); }
+  88% { transform: translate3d(-1px, 0, 0); }
 }
 
 .animate-hp-damage {
-  animation: hp-damage-blink 0.55s ease-in-out;
+  animation: hp-damage-blink 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes hp-segment-loss {
+  0% { background-color: #ffffff; opacity: 1; }
+  30% { background-color: #ef4444; opacity: 1; }
+  60% { background-color: #ffffff; opacity: 0.9; }
+  85% { background-color: #f87171; opacity: 0.65; }
+  100% { background-color: rgba(148, 163, 184, 0.55); opacity: 1; }
+}
+
+.animate-hp-segment-loss {
+  animation: hp-segment-loss 0.5s ease-out forwards;
+}
+
+/* 血条底槽细腻斜向刻度底纹 */
+.health-bar-track {
+  background-image: repeating-linear-gradient(
+    -68deg,
+    rgba(148, 163, 184, 0.22) 0px,
+    rgba(148, 163, 184, 0.22) 2px,
+    transparent 2px,
+    transparent 6px
+  );
 }
 
 /* 开庭首屏：轻度法庭边缘暗角（保持背后整屏法院清晰可见） */

@@ -4,6 +4,7 @@ import type { StageSnapshot } from '../engine/eventQueue';
 import type { LocaleDict } from '../i18n/locales/zh';
 import { CameraTrack } from './CameraTrack';
 import { BannerOverlay } from './BannerOverlay';
+import { ConfettiOverlay } from './ConfettiOverlay';
 import { GavelOverlay } from './GavelOverlay';
 import { EvidenceCloseup } from './EvidenceCloseup';
 import { DialogueBox } from './DialogueBox';
@@ -55,12 +56,16 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
         dict={dict}
       />
 
-      {/* 第 4b 层：裁判长木槌敲击分帧动画 */}
+      {/* 第 4b 层：无罪宣判全景彩色纸屑粒子层 */}
+      <ConfettiOverlay visible={snapshot.showConfetti} />
+
+      {/* 第 4c 层：裁判长木槌敲击分帧动画 */}
       <GavelOverlay visible={snapshot.showGavel} fallbackLabel={dict.stage.gavelFallback} />
 
-      {/* 第 4c 层：全屏独立喊话大字 / 宣判印章 */}
+      {/* 第 4d 层：全屏独立喊话大字 / 原著分拍宣判巨字 */}
       <BannerOverlay
         banner={snapshot.activeBanner}
+        verdictPhase={snapshot.verdictPhase}
         bannerLang={bannerLang}
         uiLang={uiLang}
       />

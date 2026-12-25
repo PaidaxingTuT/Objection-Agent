@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import type { BannerType, Lang } from '../types/protocol';
+import type { VerdictPhase } from '../engine/eventQueue';
 import { getDict } from '../i18n';
 import { getBannerImagePath, isVerdictBanner } from '../engine/assetMap';
 
 interface BannerOverlayProps {
   banner: BannerType | null;
+  verdictPhase: VerdictPhase;
   bannerLang: Lang;
   uiLang: Lang;
 }
 
 export const BannerOverlay: React.FC<BannerOverlayProps> = ({
   banner,
+  verdictPhase,
   bannerLang,
   uiLang,
 }) => {
@@ -24,22 +27,49 @@ export const BannerOverlay: React.FC<BannerOverlayProps> = ({
 
   if (!banner) return null;
 
+  // 原著级「无罪 / 有罪」左右分拍巨字砸屏（无全屏黑幕，保留裁判长清晰居中）
   if (isVerdictBanner(banner)) {
+    if (verdictPhase === 'idle') return null;
+
     const isNotGuilty = banner === 'NOT_GUILTY';
-    const text = getDict(uiLang).banners[banner];
+    const [leftChar, rightChar] = getDict(uiLang).verdictSplit[banner];
     const isEnglish = uiLang === 'en';
+    const showLeft = verdictPhase === 'left' || verdictPhase === 'both' || verdictPhase === 'burst';
+    const showRight = verdictPhase === 'both' || verdictPhase === 'burst';
+    const isBursting = verdictPhase === 'burst';
+
+    const sizeClass = isEnglish
+      ? 'text-[min(17vw,28vh)]'
+      : 'text-[min(34vw,48vh)]';
+    const toneClass = isNotGuilty ? 'verdict-text-not-guilty' : 'verdict-text-guilty';
 
     return (
-      <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.45)_0%,rgba(0,0,0,0.84)_100%)] px-4">
-        <div
-          className={`animate-verdict-stamp font-pixel select-none text-center font-black leading-none whitespace-nowrap ${
-            isEnglish
-              ? 'text-[clamp(3.8rem,11vw,9.5rem)] tracking-[0.08em] pl-[0.08em]'
-              : 'text-[clamp(5.5rem,18vw,14rem)] tracking-[0.28em] pl-[0.28em]'
-          } ${isNotGuilty ? 'verdict-text-not-guilty' : 'verdict-text-guilty'}`}
-        >
-          {text}
-        </div>
+      <div className="pointer-events-none absolute inset-0 z-40 overflow-hidden select-none">
+        {/* 左侧顶天立地巨字（夹立于裁判长头部与双肩左侧） */}
+        {showLeft && (
+          <div className="absolute top-[6vh] left-[3vw]">
+            <div
+              className={`font-pixel font-black leading-none whitespace-nowrap ${sizeClass} ${toneClass} ${
+                isBursting ? 'animate-verdict-burst-left' : 'animate-verdict-char-slam'
+              }`}
+            >
+              {leftChar}
+            </div>
+          </div>
+        )}
+
+        {/* 右侧顶天立地巨字（夹立于裁判长头部与双肩右侧） */}
+        {showRight && (
+          <div className="absolute top-[6vh] right-[3vw]">
+            <div
+              className={`font-pixel font-black leading-none whitespace-nowrap ${sizeClass} ${toneClass} ${
+                isBursting ? 'animate-verdict-burst-right' : 'animate-verdict-char-slam'
+              }`}
+            >
+              {rightChar}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
