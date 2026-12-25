@@ -58,7 +58,7 @@ class RawPointer(BaseModel):
 
 
 class ForensicsVisionOutput(BaseModel):
-    ema_line: str
+    point_line: str
     summary: str
     extracted_text: str = ""
     authorization_or_fact: str

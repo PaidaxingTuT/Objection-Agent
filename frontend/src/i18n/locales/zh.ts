@@ -4,7 +4,6 @@ export const zh = {
     phoenix: '成步堂 龙一',
     edgeworth: '御剑 怜侍',
     judge: '裁判长',
-    ema: '宝月 茜',
     system: '法庭记录',
   },
   banners: {
@@ -28,8 +27,6 @@ export const zh = {
     warning: '严肃警告',
     nodding: '点头',
     headshake: '摇头',
-    pumped: '干劲满满',
-    notes: '科学笔记',
   } as Record<string, string>,
   start: {
     courtHeader: '第一法庭 · 开庭受理',
@@ -60,16 +57,32 @@ export const zh = {
     clickToContinue: '点击或按空格键继续',
     waitingServer: '法庭审理进行中...',
     deliberating: '法庭合议审理中...',
-    speaking: '正在发言…',
     connecting: '正在连接法庭信号...',
     reconnecting: (n: number) => `信号中断，正在第 ${n} 次重连...`,
     fallbackEvidenceTitle: '关键证物特写',
     fallbackCallout: '已定位关键证据区域',
     evidenceTag: '证物',
     gavelFallback: '肃静！',
+    immediateLines: {
+      presentPhoenix: '请各位看清楚这份关键证物，真相就藏在里面！',
+      presentEdgeworth: [
+        '哼……让我看看，辩护方究竟要出示什么证物。',
+        '哦？这种关头还要搬出证物吗……就让我亲自过目吧。',
+        '哼，希望你拿出来的东西，能对得起刚才那份气势。',
+      ],
+      rebutEdgeworth: [
+        '哼，辩护方这番说辞，就让我仔细审视一下是否站得住脚吧……',
+        '有意思的辩解……让我核对一下你的逻辑有没有漏洞。',
+      ],
+      holdItPhoenix: '先别急着下结论，御剑！刚才那番话里还有不少没交代清楚的地方吧！',
+      holdItEdgeworth: [
+        '哼……既然你非要追问到底，我就再为你详细拆解一遍。',
+        '真是执着的辩护律师啊……好吧，我就把细节摊开来说清楚。',
+      ],
+    },
   },
   actionBar: {
-    awaitingPrompt: '御剑正在质证！请给出反驳、威慑或出示证物：',
+    awaitingPrompt: '轮到你（成步堂）回应御剑的质证：',
     waitingTurn: '演出播放中，请等待本回合陈述结束...',
     rebutPlaceholder: '输入反驳理由、补充需求或授权说明...',
     rebutBtn: '反驳陈述',

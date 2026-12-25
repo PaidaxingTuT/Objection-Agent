@@ -9,7 +9,7 @@ from langgraph.types import interrupt
 from app.constants import BADGE_EVIDENCE_ID, DEFAULT_INITIAL_HP, DEFAULT_MAX_TURNS
 from app.graph.nodes.common import find_evidence_by_id
 from app.graph.nodes.edgeworth import make_edgeworth_node
-from app.graph.nodes.forensics import make_forensics_node, present_image
+from app.graph.nodes.forensics import make_forensics_node
 from app.graph.nodes.judge import make_judge_node
 from app.graph.nodes.phoenix import make_phoenix_node, open_court
 from app.graph.state import CourtState
@@ -71,7 +71,7 @@ def _route_after_edgeworth(state: CourtState) -> Literal["judge", "human_gate"]:
 
 
 def _route_after_human_gate(state: CourtState) -> Literal["edgeworth", "forensics", "phoenix"]:
-    """根据用户恢复操作分流至御剑（威慑/徽章）、宝月茜（图片鉴证）或成步堂（反驳/文本证物）。"""
+    """根据用户恢复操作分流至御剑（威慑/徽章）、视觉分析（图片证物）或成步堂（反驳/文本证物）。"""
     user_action = state.get("user_action") or {}
     action = user_action.get("action", "rebut")
     evidence_id = user_action.get("evidence_id")
@@ -97,14 +97,14 @@ def build_court_graph(
     *,
     checkpointer: Optional[MemorySaver] = None,
     max_turns: int = DEFAULT_MAX_TURNS,
+    prefetch_store: Any = None,
 ):
-    """构建并编译包含开庭、出示图片与显式 human_gate 的 LangGraph 庭审状态机。"""
+    """构建并编译包含开庭、图片视觉定位与显式 human_gate 的 LangGraph 庭审状态机。"""
     builder = StateGraph(CourtState)
 
     builder.add_node("open_court", open_court)
-    builder.add_node("present_image", present_image)
     builder.add_node("phoenix", make_phoenix_node(gateway))
-    builder.add_node("edgeworth", make_edgeworth_node(gateway))
+    builder.add_node("edgeworth", make_edgeworth_node(gateway, prefetch_store=prefetch_store))
     builder.add_node("human_gate", _human_gate_node)
     builder.add_node("forensics", make_forensics_node(gateway))
     builder.add_node("judge", make_judge_node(gateway, max_turns=max_turns))
@@ -126,11 +126,10 @@ def build_court_graph(
         _route_after_human_gate,
         {
             "edgeworth": "edgeworth",
-            "forensics": "present_image",
+            "forensics": "forensics",
             "phoenix": "phoenix",
         },
     )
-    builder.add_edge("present_image", "forensics")
     builder.add_edge("forensics", "phoenix")
     builder.add_conditional_edges(
         "judge",

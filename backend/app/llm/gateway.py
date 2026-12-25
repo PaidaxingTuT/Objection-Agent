@@ -4,14 +4,12 @@ import logging
 import re
 from typing import Any, Callable, Optional, TypeVar
 
-import httpx
-from openai import APIError, APIStatusError, AsyncOpenAI, BadRequestError
+from openai import APIStatusError, AsyncOpenAI, BadRequestError
 from pydantic import BaseModel, ValidationError
 
 from app.config import Settings, get_settings
 from app.constants import DEFAULT_UI_LANG, LLM_LEVEL3_MAX_RETRIES
 from app.i18n import get_text
-from app.llm.preview import CourtPreview
 from app.prompts.courtroom import build_json_schema_instruction
 from app.schemas.events import UiLang
 
@@ -84,7 +82,6 @@ class LLMGateway:
         # 按 (base_url, model_name) 缓存 Structured Outputs 能力，避免每次重复吃 400 失败往返
         self._json_schema_supported: dict[tuple[str, str], bool] = {}
         self._json_object_supported: dict[tuple[str, str], bool] = {}
-        self._no_stream: set[tuple[str, str, str]] = set()
 
     def _get_text_client(self, ui_lang: UiLang = DEFAULT_UI_LANG) -> AsyncOpenAI:
         api_key = self.settings.openai_api_key.strip()
@@ -170,45 +167,6 @@ class LLMGateway:
             fallback_factory=fallback_factory,
         )
 
-    async def _completion_text(
-        self,
-        client: AsyncOpenAI,
-        cache_key: tuple[str, str],
-        preview: CourtPreview,
-        **kwargs: Any,
-    ) -> str:
-        """按分块更新预览，完整原文仍交给原有的结构化校验流程。"""
-        fmt = kwargs.get("response_format", {}).get("type", "text")
-        stream_key = (*cache_key, fmt)
-        if stream_key not in self._no_stream:
-            try:
-                response = await client.chat.completions.create(stream=True, **kwargs)
-            except APIStatusError as exc:
-                if not _is_unsupported_format_error(exc) or "stream" not in exc.message.lower():
-                    raise
-            else:
-                if not hasattr(response, "__aiter__"):
-                    # 部分兼容接口忽略 stream，直接返回完整消息。
-                    return response.choices[0].message.content or ""
-                content = ""
-                try:
-                    async for chunk in response:
-                        if not chunk.choices:
-                            continue
-                        piece = chunk.choices[0].delta.content
-                        if piece:
-                            content += piece
-                            preview.update(content)
-                except (httpx.TransportError, APIError) as exc:
-                    raise ValueError("模型响应流中断") from exc
-                if content:
-                    return content
-                # 返回普通 JSON 的代理可能被 SDK 当作空 SSE 流读取。
-            preview.clear()
-            self._no_stream.add(stream_key)
-        response = await client.chat.completions.create(**kwargs)
-        return response.choices[0].message.content or ""
-
     async def _run_three_level_structured(
         self,
         *,
@@ -224,7 +182,6 @@ class LLMGateway:
     ) -> T:
         last_error: Optional[Exception] = None
         cache_key = (base_url.rstrip("/"), model)
-        preview = CourtPreview(response_model)
         extra_kwargs: dict[str, Any] = {}
         if max_tokens is not None:
             extra_kwargs["max_tokens"] = max_tokens
@@ -232,8 +189,7 @@ class LLMGateway:
         # 第 1 级：优先使用原生 json_schema 结构化输出（若已缓存不支持则直接跳过）
         if self._json_schema_supported.get(cache_key, True):
             try:
-                content = await self._completion_text(
-                    client, cache_key, preview,
+                resp = await client.chat.completions.create(
                     model=model,
                     messages=messages,
                     temperature=temperature,
@@ -247,9 +203,9 @@ class LLMGateway:
                     },
                     **extra_kwargs,
                 )
+                content = resp.choices[0].message.content or ""
                 return response_model.model_validate_json(_extract_json_payload(content))
             except (BadRequestError, APIStatusError, ValidationError, ValueError, KeyError, IndexError) as exc:
-                preview.clear()
                 if _is_unsupported_format_error(exc):
                     self._json_schema_supported[cache_key] = False
                     logger.warning(
@@ -269,17 +225,16 @@ class LLMGateway:
         schema_messages = _inject_schema_into_messages(messages, response_model)
         if self._json_object_supported.get(cache_key, True):
             try:
-                content = await self._completion_text(
-                    client, cache_key, preview,
+                resp = await client.chat.completions.create(
                     model=model,
                     messages=schema_messages,
                     temperature=temperature,
                     response_format={"type": "json_object"},
                     **extra_kwargs,
                 )
+                content = resp.choices[0].message.content or ""
                 return response_model.model_validate_json(_extract_json_payload(content))
             except (BadRequestError, APIStatusError, ValidationError, ValueError, KeyError, IndexError) as exc:
-                preview.clear()
                 if _is_unsupported_format_error(exc):
                     self._json_object_supported[cache_key] = False
                     logger.warning(
@@ -298,16 +253,15 @@ class LLMGateway:
         # 第 3 级：普通文本补全 + 正则提取 Markdown JSON 代码块重试
         for attempt in range(LLM_LEVEL3_MAX_RETRIES):
             try:
-                content = await self._completion_text(
-                    client, cache_key, preview,
+                resp = await client.chat.completions.create(
                     model=model,
                     messages=schema_messages,
                     temperature=temperature,
                     **extra_kwargs,
                 )
+                content = resp.choices[0].message.content or ""
                 return response_model.model_validate_json(_extract_json_payload(content))
             except (APIStatusError, ValidationError, ValueError, KeyError, IndexError) as exc:
-                preview.clear()
                 logger.warning(
                     "结构化输出第 3 级（JSON 提取）第 %d 次重试失败，模型=%s，原因=%s",
                     attempt + 1,

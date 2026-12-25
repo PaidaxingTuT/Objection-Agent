@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from app.constants import BADGE_EVIDENCE_ID, BADGE_IMAGE_URL
+from app.constants import BADGE_EVIDENCE_ID, BADGE_IMAGE_URL, COURT_NODE_MAX_TOKENS
 from app.graph.nodes.common import (
     build_dialogue_sequence,
     find_evidence_by_id,
@@ -29,7 +29,10 @@ from app.schemas.agent_outputs import (
 from app.schemas.events import EvidenceCloseup
 
 
-def make_edgeworth_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
+def make_edgeworth_node(
+    gateway: LLMGateway,
+    prefetch_store: Any = None,
+) -> Callable[[CourtState], Any]:
     """创建御剑怜侍节点（严格初始拦截、威慑细说、律师徽章彩蛋、尸检报告反转与驳回追击）。"""
 
     async def edgeworth_node(state: CourtState) -> dict[str, Any]:
@@ -42,55 +45,54 @@ def make_edgeworth_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
         user_action = state.get("user_action") or {}
         current_objection = state.get("current_objection") or ""
 
-        # 模式 2：「待った！」威慑追问（不扣血、不增加有效回合数，支持附带用户提问）
+        # 模式 2：「待った！」威慑追问（不扣血、不增加有效回合数，支持附带用户提问；空提问优先 0ms 命中静默预取）
         if mode == "hold_it":
             user_press_msg = (user_action.get("message") or "").strip()
-            system_prompt, user_prompt = build_edgeworth_press_prompts(
-                ui_lang=ui_lang,
-                task=task,
-                current_objection=current_objection,
-                user_press_msg=user_press_msg,
-            )
-            output = await gateway.structured_completion(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                response_model=EdgeworthPressOutput,
-                temperature=0.4,
-                ui_lang=ui_lang,
-                fallback_factory=lambda: EdgeworthPressOutput(
-                    phoenix_press_line=user_press_msg or t(ui_lang, "edgeworth_press_phoenix_fallback"),
-                    edgeworth_lines=[
-                        t(ui_lang, "edgeworth_press_line_fallback", objection=current_objection)
-                    ],
-                    clarification_checklist=[current_objection] if current_objection else [],
-                ),
-            )
-
-            events: list[dict[str, Any]] = [
-                make_event(
-                    speaker="phoenix",
-                    camera="defense",
-                    pose="pointing",
-                    banner="HOLD_IT",
-                    sfx="hold_it",
-                    bgm="keep",
-                    flash=True,
-                    hp=hp,
-                    text=output.phoenix_press_line,
-                    fallback_text=t(ui_lang, "edgeworth_press_phoenix_fallback"),
+            prefetched_press = None
+            if not user_press_msg and prefetch_store is not None and current_objection:
+                prefetched_press = await prefetch_store.consume(
+                    thread_id=state["thread_id"],
+                    objection=current_objection,
+                    mode="hold_it",
                 )
-            ]
+
+            if isinstance(prefetched_press, EdgeworthPressOutput):
+                output = prefetched_press
+            else:
+                system_prompt, user_prompt = build_edgeworth_press_prompts(
+                    ui_lang=ui_lang,
+                    task=task,
+                    current_objection=current_objection,
+                    user_press_msg=user_press_msg,
+                )
+                output = await gateway.structured_completion(
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    response_model=EdgeworthPressOutput,
+                    temperature=0.4,
+                    max_tokens=COURT_NODE_MAX_TOKENS,
+                    ui_lang=ui_lang,
+                    fallback_factory=lambda: EdgeworthPressOutput(
+                        phoenix_press_line=user_press_msg or t(ui_lang, "edgeworth_press_phoenix_fallback"),
+                        edgeworth_lines=[
+                            t(ui_lang, "edgeworth_press_line_fallback", objection=current_objection)
+                        ],
+                        clarification_checklist=[current_objection] if current_objection else [],
+                    ),
+                )
+
+            # 前端已由玩家（成步堂）播完「等等！」与追问词，后端只产出御剑回复事件，debate_history 照常记录完整对话
             history = [
                 make_history_entry(
                     speaker="phoenix",
-                    text=output.phoenix_press_line,
+                    text=user_press_msg or output.phoenix_press_line,
                     pose="pointing",
                     banner="HOLD_IT",
                 )
             ]
-            ew_events, ew_history = build_dialogue_sequence(
+            events, ew_history = build_dialogue_sequence(
                 output.edgeworth_lines,
                 speaker="edgeworth",
                 camera="prosecution",
@@ -98,35 +100,47 @@ def make_edgeworth_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
                 first_pose="confident",
                 rest_pose="normal",
                 await_user_on_last=True,
+                fallback_line=t(ui_lang, "edgeworth_press_line_fallback", objection=current_objection),
             )
-            events.extend(ew_events)
             history.extend(ew_history)
             return {"events": events, "debate_history": history}
 
-        # 模式 3：出示「律师徽章」彩蛋（不扣血、不增加回合数，御剑摊手无语吐槽）
+        # 模式 3：出示「律师徽章」彩蛋（不扣血、不增加回合数，御剑摊手无语吐槽；无附带词优先 0ms 命中静默预取）
         if mode == "badge":
             user_badge_msg = (user_action.get("message") or "").strip()
             badge_ev = find_evidence_by_id(evidence, BADGE_EVIDENCE_ID)
             badge_name = (badge_ev or {}).get("name") or t(ui_lang, "badge_name")
 
-            system_prompt, user_prompt = build_edgeworth_badge_prompts(
-                ui_lang=ui_lang,
-                current_objection=current_objection,
-                user_badge_msg=user_badge_msg,
-            )
-            output = await gateway.structured_completion(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                response_model=EdgeworthBadgeOutput,
-                temperature=0.6,
-                ui_lang=ui_lang,
-                fallback_factory=lambda: EdgeworthBadgeOutput(
-                    phoenix_present_line=user_badge_msg or t(ui_lang, "edgeworth_badge_phoenix_fallback"),
-                    edgeworth_snark_lines=[t(ui_lang, "edgeworth_badge_snark_fallback")],
-                ),
-            )
+            prefetched_badge = None
+            if not user_badge_msg and prefetch_store is not None and current_objection:
+                prefetched_badge = await prefetch_store.consume(
+                    thread_id=state["thread_id"],
+                    objection=current_objection,
+                    mode="badge",
+                )
+
+            if isinstance(prefetched_badge, EdgeworthBadgeOutput):
+                output = prefetched_badge
+            else:
+                system_prompt, user_prompt = build_edgeworth_badge_prompts(
+                    ui_lang=ui_lang,
+                    current_objection=current_objection,
+                    user_badge_msg=user_badge_msg,
+                )
+                output = await gateway.structured_completion(
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    response_model=EdgeworthBadgeOutput,
+                    temperature=0.6,
+                    max_tokens=COURT_NODE_MAX_TOKENS,
+                    ui_lang=ui_lang,
+                    fallback_factory=lambda: EdgeworthBadgeOutput(
+                        phoenix_present_line=user_badge_msg or t(ui_lang, "edgeworth_badge_phoenix_fallback"),
+                        edgeworth_snark_lines=[t(ui_lang, "edgeworth_badge_snark_fallback")],
+                    ),
+                )
 
             badge_closeup = EvidenceCloseup(
                 evidence_id=BADGE_EVIDENCE_ID,
@@ -136,40 +150,29 @@ def make_edgeworth_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
                 pointer=None,
                 callout=badge_name,
             )
-            events = [
-                make_event(
-                    speaker="phoenix",
-                    camera="defense",
-                    pose="confident",
-                    banner="TAKE_THAT",
-                    sfx="evidence_shoop",
-                    bgm="keep",
-                    flash=True,
-                    hp=hp,
-                    text=output.phoenix_present_line,
-                    evidence_closeup=badge_closeup,
-                    fallback_text=t(ui_lang, "edgeworth_badge_phoenix_fallback"),
-                )
-            ]
+            # 前端已由玩家（成步堂）播完亮徽章动作，后端直接切御剑吐槽并将徽章特写附在首条吐槽事件上
             history = [
                 make_history_entry(
                     speaker="phoenix",
-                    text=output.phoenix_present_line,
+                    text=user_badge_msg or output.phoenix_present_line,
                     pose="confident",
                     banner="TAKE_THAT",
                     evidence_name=badge_name,
                 )
             ]
-            ew_events, ew_history = build_dialogue_sequence(
+            events, ew_history = build_dialogue_sequence(
                 output.edgeworth_snark_lines,
                 speaker="edgeworth",
                 camera="prosecution",
                 hp=hp,
                 first_pose="shrug",
                 rest_pose="shrug",
+                first_sfx="evidence_shoop",
                 await_user_on_last=True,
+                fallback_line=t(ui_lang, "edgeworth_badge_snark_fallback"),
             )
-            events.extend(ew_events)
+            if events:
+                events[0]["evidence_closeup"] = badge_closeup.model_dump()
             history.extend(ew_history)
             return {"events": events, "debate_history": history}
 
@@ -189,6 +192,7 @@ def make_edgeworth_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
                 ],
                 response_model=EdgeworthFollowupOutput,
                 temperature=0.45,
+                max_tokens=COURT_NODE_MAX_TOKENS,
                 ui_lang=ui_lang,
                 fallback_factory=lambda: EdgeworthFollowupOutput(
                     objection_points=[t(ui_lang, "edgeworth_autopsy_point_fallback")],
@@ -235,6 +239,7 @@ def make_edgeworth_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
                 ],
                 response_model=EdgeworthFollowupOutput,
                 temperature=0.4,
+                max_tokens=COURT_NODE_MAX_TOKENS,
                 ui_lang=ui_lang,
                 fallback_factory=lambda: EdgeworthFollowupOutput(
                     objection_points=[
@@ -280,6 +285,7 @@ def make_edgeworth_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
             ],
             response_model=EdgeworthReviewOutput,
             temperature=0.35,
+            max_tokens=COURT_NODE_MAX_TOKENS,
             ui_lang=ui_lang,
             fallback_factory=lambda: EdgeworthReviewOutput(
                 should_object=True,

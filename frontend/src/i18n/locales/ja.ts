@@ -6,7 +6,6 @@ export const ja: LocaleDict = {
     phoenix: '成歩堂 龍一',
     edgeworth: '御剣 怜侍',
     judge: '裁判長',
-    ema: '宝月 茜',
     system: '法廷記録',
   },
   banners: {
@@ -30,8 +29,6 @@ export const ja: LocaleDict = {
     warning: '警告',
     nodding: 'うなずき',
     headshake: '首振り',
-    pumped: '気合い',
-    notes: '科学メモ',
   },
   start: {
     courtHeader: '第一法廷 · 開廷受付',
@@ -62,16 +59,32 @@ export const ja: LocaleDict = {
     clickToContinue: 'クリックまたはスペースキーで次へ',
     waitingServer: '法廷審理を進行中...',
     deliberating: '法廷にて審理中...',
-    speaking: '発言中…',
     connecting: '法廷サーバーへ接続中...',
     reconnecting: (n: number) => `再接続を試行中 (${n} 回目)...`,
     fallbackEvidenceTitle: '証拠品クローズアップ',
     fallbackCallout: '重要な証拠箇所を検出しました',
     evidenceTag: '証拠品',
     gavelFallback: '静粛に！',
+    immediateLines: {
+      presentPhoenix: '皆さん、この決定的な証拠品を見てください！真実はここにあります！',
+      presentEdgeworth: [
+        'フン……弁護側が一体どんな証拠品を出すというのか、見せてもらおうか。',
+        'ほう？この期に及んで証拠品とはな……じっくり確認させてもらおう。',
+        'フン、その勢いに見合うだけの証拠であることを願うぞ。',
+      ],
+      rebutEdgeworth: [
+        'フン、その反論が本当に筋が通っているか、じっくり検証させてもらおう……',
+        '面白い主張だな……論理に綻びがないか、確認するとしよう。',
+      ],
+      holdItPhoenix: 'まだ結論を出すのは早いぞ、御剣！今の指摘には曖昧な点があるはずだ！',
+      holdItEdgeworth: [
+        'フン……そこまで食い下がるなら、もう一度詳しく説明してやろう。',
+        '相変わらずしつこい男だ……いいだろう、細部まで解き明かしてやる。',
+      ],
+    },
   },
   actionBar: {
-    awaitingPrompt: '御剣の追及中！反論・ゆさぶる・証拠品つきつけを選択：',
+    awaitingPrompt: 'あなたの番（成歩堂）です！御剣の追及に応答してください：',
     waitingTurn: '演出再生中... 発言終了までお待ちください',
     rebutPlaceholder: '反論内容、補足要件、承認の根拠を入力...',
     rebutBtn: '反論する',

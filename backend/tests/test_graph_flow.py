@@ -159,7 +159,7 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
                     highlight_box=RawBox(x=15.0, y=45.0, w=60.0, h=20.0),
                     pointer=RawPointer(x=45.0, y=55.0),
                     callout="关键授权：这个删掉吧",
-                    ema_line="科学地来看！截图里清清楚楚写着批准删除！",
+                    point_line="请看截图红框处，上面清清楚楚写着批准删除！",
                 )
             ],
             PhoenixRebuttalOutput: [
@@ -214,7 +214,7 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
     assert not obj_ev["text"].startswith("异议")
     assert obj_ev["await_user"] is True
 
-    # 2. HOLD_IT press -> no HP loss, no turn_count increment
+    # 2. HOLD_IT press -> no HP loss, no turn_count increment, zero duplicate phoenix events
     events2, interrupted2 = await _collect_updates(
         graph,
         Command(resume={"action": "hold_it", "message": "具体缺什么证明？"}),
@@ -224,10 +224,10 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
     state_after_hold = graph.get_state(config).values
     assert state_after_hold["hp"] == 5
     assert state_after_hold["turn_count"] == 0
-    hold_ev = [e for e in events2 if e["banner"] == "HOLD_IT"][0]
-    assert not hold_ev["text"].startswith("等等")
+    assert all(e["speaker"] == "edgeworth" for e in events2)
+    assert events2[-1]["await_user"] is True
 
-    # 3. Badge easter egg -> no HP loss, Edgeworth shrug
+    # 3. Badge easter egg -> no HP loss, zero duplicate phoenix events, Edgeworth shrug + badge closeup
     events3, interrupted3 = await _collect_updates(
         graph,
         Command(resume={"action": "present", "evidence_id": "badge", "message": ""}),
@@ -237,9 +237,11 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
     state_after_badge = graph.get_state(config).values
     assert state_after_badge["hp"] == 5
     assert state_after_badge["turn_count"] == 0
+    assert all(e["speaker"] == "edgeworth" for e in events3)
     assert any(e["speaker"] == "edgeworth" and e["pose"] == "shrug" for e in events3)
+    assert events3[0]["evidence_closeup"]["evidence_id"] == "badge"
 
-    # 4. Present image evidence -> Forensics + Phoenix + Judge triggers Autopsy Twist -> Interrupt again
+    # 4. Present image evidence -> Forensics evidence_closeup (phoenix pointing + pointer) + Edgeworth reaction + Judge Autopsy Twist
     events4, interrupted4 = await _collect_updates(
         graph,
         Command(
@@ -260,24 +262,27 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
         tid,
     )
     assert interrupted4 is True
-    assert events4[0]["banner"] == "TAKE_THAT"
-    assert events4[1]["speaker"] == "ema"
-    assert sum(e["banner"] == "TAKE_THAT" for e in events4) == 1
+    assert not any(e["speaker"] == "ema" for e in events4)
     closeup_events = [e for e in events4 if e["type"] == "evidence_closeup"]
     assert len(closeup_events) == 1
+    assert closeup_events[0]["speaker"] == "phoenix"
+    assert closeup_events[0]["camera"] == "defense"
+    assert closeup_events[0]["pose"] == "pointing"
     assert closeup_events[0]["evidence_closeup"]["highlight_box"] == {"x": 15.0, "y": 45.0, "w": 60.0, "h": 20.0}
     assert closeup_events[0]["evidence_closeup"]["pointer"] == {"x": 45.0, "y": 55.0}
     state_after_twist = graph.get_state(config).values
     assert state_after_twist["autopsy_twist_used"] is True
     assert state_after_twist["objection_category"] == "autopsy_twist"
 
-    # 5. 反转只能触发一次，再次反驳成功后直接结案。
+    # 5. 反转只能触发一次，再次反驳成功后直接由御剑回应 -> 裁判长宣判结案（无重复成步堂事件）
     events5, interrupted5 = await _collect_updates(
         graph,
         Command(resume={"action": "rebut", "message": "已加30分钟快照回滚窗口和外键检查。"}),
         tid,
     )
     assert interrupted5 is False
+    assert not any(e["speaker"] == "phoenix" for e in events5)
+    assert events5[0]["speaker"] == "edgeworth"
     assert events5[-1]["type"] == "verdict"
     assert events5[-1]["banner"] == "NOT_GUILTY"
     assert events5[-1]["trial_finished"] is True
@@ -311,7 +316,7 @@ async def test_forensics_invalid_coordinates_fallback_to_none() -> None:
                     highlight_box=RawBox(x=250.0, y=-10.0, w=500.0, h=120.0),  # Invalid pixel coords
                     pointer=RawPointer(x=999.0, y=500.0),  # Invalid
                     callout="关键区域",
-                    ema_line="科学地来看，已完成扫描！",
+                    point_line="请看截图中的关键区域！",
                 )
             ],
             PhoenixRebuttalOutput: [

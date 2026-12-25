@@ -12,10 +12,11 @@ from langgraph.types import Command
 
 from app.config import Settings, get_settings
 from app.constants import (
+    BADGE_EVIDENCE_ID,
+    COURT_NODE_MAX_TOKENS,
     DEFAULT_INITIAL_HP,
     DEFAULT_UI_LANG,
     SSE_EVENT_COURT,
-    SSE_EVENT_PREVIEW,
     SSE_FIELD_DATA,
     SSE_FIELD_EVENT,
     SSE_FIELD_ID,
@@ -27,6 +28,11 @@ from app.graph.builder import build_court_graph
 from app.graph.nodes.common import make_event
 from app.i18n import get_text
 from app.llm.gateway import LLMGateway
+from app.prompts.courtroom import (
+    build_edgeworth_badge_prompts,
+    build_edgeworth_press_prompts,
+)
+from app.schemas.agent_outputs import EdgeworthBadgeOutput, EdgeworthPressOutput
 from app.schemas.api import (
     TrialRespondRequest,
     TrialRespondResponse,
@@ -34,6 +40,7 @@ from app.schemas.api import (
     TrialStartResponse,
 )
 from app.schemas.events import UiLang
+from app.session.prefetch import PrefetchStore
 from app.tools.evidence_utils import inject_badge_evidence, validate_evidence_item
 
 logger = logging.getLogger(__name__)
@@ -49,15 +56,17 @@ class SessionConflictError(RuntimeError):
 
 def format_sse_event(
     *,
-    event_id: int | None = None,
+    event_id: int,
     event_name: str,
     data: dict[str, Any],
 ) -> str:
-    """仅正式事件携带 id，预览帧不能推进断线续传游标。"""
+    """按 SSE 协议规范结构化拼装单条正式事件帧。"""
     payload = json.dumps(data, ensure_ascii=False)
-    lines = [f"{SSE_FIELD_EVENT}: {event_name}", f"{SSE_FIELD_DATA}: {payload}"]
-    if event_id is not None:
-        lines.insert(0, f"{SSE_FIELD_ID}: {event_id}")
+    lines = (
+        f"{SSE_FIELD_ID}: {event_id}",
+        f"{SSE_FIELD_EVENT}: {event_name}",
+        f"{SSE_FIELD_DATA}: {payload}",
+    )
     return SSE_LINE_SEP.join(lines) + SSE_FRAME_TERMINATOR
 
 
@@ -67,8 +76,9 @@ class TrialSession:
 
     thread_id: str
     ui_lang: UiLang
+    task: str = ""
+    current_objection: Optional[str] = None
     subscribers: set[asyncio.Event] = field(default_factory=set)
-    preview: dict[str, Any] | None = None
     history: list[dict[str, Any]] = field(default_factory=list)
     debate_history: list[dict[str, Any]] = field(default_factory=list)
     evidence: list[dict[str, Any]] = field(default_factory=list)
@@ -92,11 +102,13 @@ class ThreadSessionManager:
     ) -> None:
         self.settings = settings or get_settings()
         self.gateway = gateway or LLMGateway(self.settings)
+        self.prefetch_store = PrefetchStore()
         self.checkpointer = MemorySaver()
         self.graph = graph or build_court_graph(
             self.gateway,
             checkpointer=self.checkpointer,
             max_turns=self.settings.max_turns,
+            prefetch_store=self.prefetch_store,
         )
         self._sessions: dict[str, TrialSession] = {}
 
@@ -114,14 +126,13 @@ class ThreadSessionManager:
         return session
 
     def _publish_event(self, session: TrialSession, event: dict[str, Any]) -> dict[str, Any]:
-        """为事件分配严格单调递增序号，写入历史缓冲并广播至所有活跃订阅队列。"""
+        """为事件分配严格单调递增序号，写入历史缓冲并唤醒所有活跃订阅者。"""
         stamped = dict(event)
         stamped["seq"] = session.next_seq
         session.next_seq += 1
         if "hp" in stamped and isinstance(stamped["hp"], int):
             session.hp = stamped["hp"]
         session.history.append(stamped)
-        session.preview = None
         for subscriber in session.subscribers:
             subscriber.set()
         if stamped.get("trial_finished"):
@@ -145,6 +156,7 @@ class ThreadSessionManager:
         session = TrialSession(
             thread_id=thread_id,
             ui_lang=ui_lang,
+            task=task_text,
             hp=self.settings.initial_hp,
             evidence=evidence_dicts,
         )
@@ -238,6 +250,14 @@ class ThreadSessionManager:
                 "new_evidence": new_ev_dict,
             }
 
+            # 仅当用户触发空附言的「等等！」或「律师徽章」时保留当前轮静默预取；其他操作立即取消并清理旧预取
+            is_prefetched_shortcut = not (req.message or "").strip() and (
+                req.action == "hold_it"
+                or (req.action == "present" and evidence_id == BADGE_EVIDENCE_ID)
+            )
+            if not is_prefetched_shortcut:
+                self.prefetch_store.clear_thread(thread_id)
+
             session.status = "running"
             session.bg_task = asyncio.create_task(
                 self._run_graph_stream(session, Command(resume=payload)),
@@ -246,28 +266,82 @@ class ThreadSessionManager:
 
         return TrialRespondResponse(status="resumed", thread_id=thread_id)
 
+    def _schedule_speculative_prefetch(self, session: TrialSession) -> None:
+        """会话挂起等待用户期间，后台静默并发预取默认「等等！」与「律师徽章」回复，实现 0 等待秒出。"""
+        objection = (session.current_objection or "").strip()
+        if not objection:
+            return
+
+        ui_lang = session.ui_lang
+        task_text = session.task
+
+        def _prefetch_press():
+            sys_p, usr_p = build_edgeworth_press_prompts(
+                ui_lang=ui_lang,
+                task=task_text,
+                current_objection=objection,
+                user_press_msg="",
+            )
+            return self.gateway.structured_completion(
+                messages=[
+                    {"role": "system", "content": sys_p},
+                    {"role": "user", "content": usr_p},
+                ],
+                response_model=EdgeworthPressOutput,
+                temperature=0.4,
+                max_tokens=COURT_NODE_MAX_TOKENS,
+                ui_lang=ui_lang,
+            )
+
+        def _prefetch_badge():
+            sys_p, usr_p = build_edgeworth_badge_prompts(
+                ui_lang=ui_lang,
+                current_objection=objection,
+                user_badge_msg="",
+            )
+            return self.gateway.structured_completion(
+                messages=[
+                    {"role": "system", "content": sys_p},
+                    {"role": "user", "content": usr_p},
+                ],
+                response_model=EdgeworthBadgeOutput,
+                temperature=0.6,
+                max_tokens=COURT_NODE_MAX_TOKENS,
+                ui_lang=ui_lang,
+            )
+
+        self.prefetch_store.schedule(
+            thread_id=session.thread_id,
+            objection=objection,
+            mode="hold_it",
+            coro_factory=_prefetch_press,
+        )
+        self.prefetch_store.schedule(
+            thread_id=session.thread_id,
+            objection=objection,
+            mode="badge",
+            coro_factory=_prefetch_badge,
+        )
+
     async def _run_graph_stream(self, session: TrialSession, graph_input: Any) -> None:
-        """后台消费 LangGraph 节点增量输出并将演出事件写入会话总线。"""
+        """后台消费 LangGraph 节点完整输出，按序发布正式 court_event（绝不推送半截草稿）。"""
         config = {"configurable": {"thread_id": session.thread_id}}
-        pending_prompt = None
+        pending_prompt: Optional[dict[str, Any]] = None
         try:
-            async for mode, chunk in self.graph.astream(
+            async for chunk in self.graph.astream(
                 graph_input,
                 config=config,
-                stream_mode=["updates", "custom"],
+                stream_mode="updates",
             ):
                 if not isinstance(chunk, dict):
-                    continue
-                if mode == "custom":
-                    session.preview = {**chunk, "for_seq": session.next_seq}
-                    for subscriber in session.subscribers:
-                        subscriber.set()
                     continue
                 if "__interrupt__" in chunk:
                     continue
                 for _node_name, delta in chunk.items():
                     if not isinstance(delta, dict):
                         continue
+                    if "current_objection" in delta:
+                        session.current_objection = delta["current_objection"]
                     if "verdict" in delta and delta["verdict"] in ("pending", "not_guilty", "guilty"):
                         session.verdict = delta["verdict"]
                     if "evidence" in delta and isinstance(delta["evidence"], list):
@@ -276,7 +350,7 @@ class ThreadSessionManager:
                         session.debate_history.extend(delta["debate_history"])
                     for ev in delta.get("events", []):
                         if ev.get("await_user"):
-                            # 等挂起检查点就绪后再让玩家提交，避免抢在 interrupt 之前恢复。
+                            # 等 human_gate 挂起检查点完全就绪后再发布，防止前端提交抢跑触发 409 竞态
                             pending_prompt = ev
                         else:
                             self._publish_event(session, ev)
@@ -284,15 +358,20 @@ class ThreadSessionManager:
             if session.status == "running":
                 if session.verdict in ("not_guilty", "guilty"):
                     session.status = "finished"
+                    self.prefetch_store.clear_thread(session.thread_id)
+                    for subscriber in session.subscribers:
+                        subscriber.set()
                 else:
                     session.status = "waiting_user"
                     if pending_prompt is not None:
                         self._publish_event(session, pending_prompt)
+                    self._schedule_speculative_prefetch(session)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             logger.exception("庭审状态机执行异常，会话=%s，错误=%s", session.thread_id, exc)
             session.status = "error"
+            self.prefetch_store.clear_thread(session.thread_id)
             err_event = make_event(
                 type="error",
                 speaker="system",
@@ -310,29 +389,26 @@ class ThreadSessionManager:
         thread_id: str,
         after_seq: int = 0,
     ) -> AsyncGenerator[str, None]:
-        """按序号严格递增推送 SSE 帧，支持 after_seq 断线补发与定时心跳保活。"""
+        """按序号严格递增推送正式 court_event SSE 帧，支持 after_seq 断线补发与定时心跳保活。"""
         session = self.get_session(thread_id)
         changed = asyncio.Event()
         session.subscribers.add(changed)
         cursor = after_seq
-        last_preview = None
         try:
             while True:
                 changed.clear()
-                # seq 从 1 连续递增。每个订阅者独立消费正式事件，慢连接只取最新预览。
                 while cursor < len(session.history):
                     ev = session.history[cursor]
                     cursor = ev["seq"]
-                    yield format_sse_event(event_id=cursor, event_name=SSE_EVENT_COURT, data=ev)
+                    yield format_sse_event(
+                        event_id=cursor,
+                        event_name=SSE_EVENT_COURT,
+                        data=ev,
+                    )
                     if ev.get("trial_finished"):
                         return
                 if session.status in ("finished", "error"):
                     return
-
-                preview = session.preview
-                if preview is not None and preview is not last_preview and preview["for_seq"] == cursor + 1:
-                    last_preview = preview
-                    yield format_sse_event(event_name=SSE_EVENT_PREVIEW, data=preview)
                 try:
                     await asyncio.wait_for(changed.wait(), timeout=self.settings.sse_ping_interval)
                 except asyncio.TimeoutError:
@@ -341,7 +417,8 @@ class ThreadSessionManager:
             session.subscribers.discard(changed)
 
     async def shutdown(self) -> None:
-        """应用关闭时优雅取消所有仍在运行的后台庭审任务。"""
+        """应用关闭时优雅取消所有仍在运行的后台庭审与静默预取任务。"""
+        self.prefetch_store.clear_all()
         tasks = [
             s.bg_task
             for s in self._sessions.values()

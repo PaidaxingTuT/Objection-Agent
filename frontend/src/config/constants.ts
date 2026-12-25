@@ -21,7 +21,6 @@ export const ASSET_PATHS = {
 
 /** SSE 演出协议事件名 */
 export const SSE_EVENT_COURT = 'court_event';
-export const SSE_EVENT_PREVIEW = 'court_preview';
 
 /** 后端 REST / SSE 路由构造器 */
 export const API_ENDPOINTS = {
@@ -51,8 +50,8 @@ export const GAVEL_FRAME_2_MS = 320;
 export const GAVEL_DURATION_MS = 720;
 export const EVIDENCE_HIGHLIGHT_DELAY_MS = 320;
 export const TYPEWRITER_START_DELAY_MS = 28;
-export const TYPEWRITER_INTERVAL_MS = 30;
-export const TYPEWRITER_PUNCTUATION_MS = 90;
+export const TYPEWRITER_INTERVAL_MS = 52;
+export const TYPEWRITER_PUNCTUATION_MS = 220;
 export const AUTO_CONTINUE_BEAT_MS = 350;
 export const AUTOPLAY_DELAY_MS = 1200;
 
@@ -63,7 +62,7 @@ export const AUDIO_SFX_GAIN = 0.85;
 export const AUDIO_BLIP_GAIN = 0.45;
 export const AUDIO_BGM_FADE_MS = 400;
 export const AUDIO_BGM_STOP_FADE_MS = 300;
-export const AUDIO_BLIP_THROTTLE_MS = 45;
+export const AUDIO_BLIP_THROTTLE_MS = 65;
 
 /** 网络重连与请求超时参数 */
 export const SSE_RECONNECT_DELAYS_MS: readonly number[] = [

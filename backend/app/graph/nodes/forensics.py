@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-from app.constants import COORD_MAX, COORD_MIN, COORD_SUM_TOLERANCE
+from app.constants import COORD_MAX, COORD_MIN, COORD_SUM_TOLERANCE, COURT_NODE_MAX_TOKENS
 from app.graph.nodes.common import (
     find_evidence_by_id,
     make_event,
@@ -56,38 +56,8 @@ def _validate_pointer(
     return None
 
 
-def present_image(state: CourtState) -> dict[str, Any]:
-    """图片在提交时已确定，先出示再等视觉模型生成鉴证台词。"""
-    action = state.get("user_action") or {}
-    item = find_evidence_by_id(state["evidence"], action.get("evidence_id"))
-    if not item or not item.get("image_base64"):
-        return {}
-    fallback = t(state["ui_lang"], "phoenix_present_image")
-    event = make_event(
-        speaker="phoenix",
-        camera="defense",
-        pose="pointing",
-        banner="TAKE_THAT",
-        sfx="take_that",
-        shake=True,
-        flash=True,
-        hp=state["hp"],
-        text=(action.get("message") or "").strip() or fallback,
-        fallback_text=fallback,
-    )
-    return {
-        "events": [event],
-        "debate_history": [
-            make_history_entry(
-                speaker="phoenix", text=event["text"], pose="pointing", banner="TAKE_THAT",
-                evidence_name=item.get("name"),
-            )
-        ],
-    }
-
-
 def make_forensics_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
-    """创建宝月茜科学鉴证节点（调用视觉模型分析图片证物并推送舞台特写事件）。"""
+    """创建图片证物视觉分析节点（调用视觉模型定位关键区域并推送小手指特写事件）。"""
 
     async def forensics_node(state: CourtState) -> dict[str, Any]:
         ui_lang = state["ui_lang"]
@@ -120,15 +90,16 @@ def make_forensics_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
             image_data_url=image_url,
             response_model=ForensicsVisionOutput,
             temperature=0.2,
+            max_tokens=COURT_NODE_MAX_TOKENS,
             ui_lang=ui_lang,
             fallback_factory=lambda: ForensicsVisionOutput(
+                point_line=t(ui_lang, "forensics_point_line_fallback", name=ev_name),
                 summary=t(ui_lang, "forensics_summary_fallback", name=ev_name),
                 extracted_text=user_msg or ev_name,
                 authorization_or_fact=user_msg or t(ui_lang, "forensics_fact_fallback"),
                 highlight_box=None,
                 pointer=None,
                 callout=ev_name,
-                ema_line=t(ui_lang, "forensics_ema_line_fallback", name=ev_name),
             ),
         )
 
@@ -154,34 +125,26 @@ def make_forensics_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
             callout=report["callout"],
         )
 
+        point_text = (output.point_line or "").strip() or output.authorization_or_fact
         events = [
             make_event(
-                speaker="ema",
-                camera="witness",
-                pose="notes",
-                sfx="realization",
-                bgm="keep",
-                hp=hp,
-                text=output.ema_line,
-            ),
-            make_event(
                 type="evidence_closeup",
-                speaker="ema",
-                camera="witness",
-                pose="confident",
+                speaker="phoenix",
+                camera="defense",
+                pose="pointing",
                 sfx="evidence_shoop",
                 bgm="keep",
                 hp=hp,
-                text=output.authorization_or_fact,
+                text=point_text,
                 evidence_closeup=closeup,
+                fallback_text=t(ui_lang, "forensics_point_line_fallback", name=ev_name),
             ),
         ]
         history = [
-            make_history_entry(speaker="ema", text=output.ema_line, pose="notes"),
             make_history_entry(
-                speaker="ema",
-                text=output.authorization_or_fact,
-                pose="confident",
+                speaker="phoenix",
+                text=point_text,
+                pose="pointing",
                 evidence_name=ev_name,
             ),
         ]

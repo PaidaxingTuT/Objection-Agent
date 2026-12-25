@@ -9,10 +9,13 @@ const frontendRoot = path.resolve(__dirname, '..');
 const srcRoot = path.resolve(frontendRoot, '..', 'src');
 const outRoot = path.resolve(frontendRoot, 'public', 'assets');
 
+/** 同步立绘时跳过的角色子目录 */
+const EXCLUDED_SPRITE_DIRS = new Set(['ema']);
+
 /** 资源同步映射表：将仓库根目录 src/ 映射至 frontend/public/assets/ */
 const MAPPINGS = [
   { from: 'bg', to: 'bg' },
-  { from: 'sprites', to: 'sprites' },
+  { from: 'sprites', to: 'sprites', excludeSubdirs: EXCLUDED_SPRITE_DIRS },
   { from: 'ui', to: 'ui' },
   { from: 'audio/bgm', to: 'audio/bgm' },
   { from: 'audio/sfx', to: 'audio/sfx' },
@@ -43,13 +46,16 @@ function copyFileIfNeeded(srcFile, destFile) {
   copiedCount += 1;
 }
 
-function copyDirRecursive(srcDir, destDir) {
+function copyDirRecursive(srcDir, destDir, excludeSubdirs) {
   if (!fs.existsSync(srcDir)) {
     return;
   }
   ensureDir(destDir);
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
+    if (entry.isDirectory() && excludeSubdirs && excludeSubdirs.has(entry.name)) {
+      continue;
+    }
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
     if (entry.isDirectory()) {
@@ -68,6 +74,14 @@ function main() {
 
   ensureDir(outRoot);
 
+  // 清理已排除的立绘子目录（防止历史同步产物残留）
+  for (const dirName of EXCLUDED_SPRITE_DIRS) {
+    const staleDir = path.join(outRoot, 'sprites', dirName);
+    if (fs.existsSync(staleDir)) {
+      fs.rmSync(staleDir, { recursive: true, force: true });
+    }
+  }
+
   for (const mapping of MAPPINGS) {
     const srcPath = path.join(srcRoot, mapping.from);
     const destPath = path.join(outRoot, mapping.to);
@@ -78,7 +92,7 @@ function main() {
     if (mapping.isFile) {
       copyFileIfNeeded(srcPath, destPath);
     } else {
-      copyDirRecursive(srcPath, destPath);
+      copyDirRecursive(srcPath, destPath, mapping.excludeSubdirs);
     }
   }
 

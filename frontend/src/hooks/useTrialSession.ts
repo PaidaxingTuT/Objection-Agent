@@ -50,6 +50,7 @@ export function useTrialSession(uiLang: Lang, voiceLang: Lang) {
   const respondAbortRef = useRef<AbortController | null>(null);
   const sessionGenRef = useRef(0);
   const lastSeqRef = useRef(0);
+  const immediateLineIdxRef = useRef(0);
 
   if (!queueRef.current) {
     queueRef.current = new EventQueueController(INITIAL_HP);
@@ -155,7 +156,6 @@ export function useTrialSession(uiLang: Lang, voiceLang: Lang) {
 
         unsubscribeStreamRef.current = subscribeTrialStream(res.thread_id, {
           getLastSeq: () => lastSeqRef.current,
-          onPreview: (preview) => queueRef.current!.setPreview(preview),
           onEvent: (ev) => {
             if (typeof ev.seq === 'number' && ev.seq > lastSeqRef.current) {
               lastSeqRef.current = ev.seq;
@@ -169,7 +169,6 @@ export function useTrialSession(uiLang: Lang, voiceLang: Lang) {
             }
           },
           onFatalError: () => {
-            queueRef.current!.setPreview(null);
             setErrorMsg(getDict(uiLang).errors.streamFailed);
           },
         });
@@ -205,24 +204,47 @@ export function useTrialSession(uiLang: Lang, voiceLang: Lang) {
       setSubmitting(true);
       setErrorMsg(null);
 
-      // 「反驳陈述」「等等！」「出示证物」均 0 延迟触发即时演出，消除等待模型生成的卡顿感
-      queueRef.current?.triggerImmediateAction(action, message);
+      // 挑选当前语种的两段式固定过场台词（御剑台词按轮次循环，避免重复单调）
+      const dict = getDict(uiLang);
+      const { immediateLines } = dict.stage;
+      const idx = immediateLineIdxRef.current;
+      immediateLineIdxRef.current += 1;
+
+      const pickLine = (pool: readonly string[]) => pool[idx % pool.length] || '';
+      const stagingLines =
+        action === 'present'
+          ? {
+              phoenixLine: immediateLines.presentPhoenix,
+              edgeworthLine: pickLine(immediateLines.presentEdgeworth),
+            }
+          : action === 'hold_it'
+            ? {
+                phoenixLine: immediateLines.holdItPhoenix,
+                edgeworthLine: pickLine(immediateLines.holdItEdgeworth),
+              }
+            : {
+                phoenixLine: '',
+                edgeworthLine: pickLine(immediateLines.rebutEdgeworth),
+              };
+
+      // 点击瞬间即并行发起后端请求，同时启动 0 延迟两段式即时演出掩盖 AI 生成耗时
+      const respondPromise = respondTrial(
+        threadId,
+        {
+          action,
+          message,
+          evidence_id: evidenceId ?? null,
+          new_evidence: newEvidence ?? null,
+        },
+        controller.signal
+      );
+      queueRef.current?.triggerImmediateAction(action, message, stagingLines);
 
       try {
-        await respondTrial(
-          threadId,
-          {
-            action,
-            message,
-            evidence_id: evidenceId ?? null,
-            new_evidence: newEvidence ?? null,
-          },
-          controller.signal
-        );
+        await respondPromise;
       } catch (err) {
         if (sessionGenRef.current !== myGen) return;
         queueRef.current?.unlockAfterSubmissionError();
-        const dict = getDict(uiLang);
         const msg = err instanceof Error ? err.message : dict.errors.respondFailed;
         setErrorMsg(msg || dict.errors.respondFailed);
       } finally {

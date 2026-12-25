@@ -16,7 +16,6 @@ import type {
   BannerType,
   CameraId,
   CourtEvent,
-  CourtPreview,
   EvidenceCloseupData,
   Lang,
   SpeakerId,
@@ -30,9 +29,13 @@ import {
 } from './assetMap';
 import { audioManager } from './audioManager';
 
+export interface ImmediateStagingLines {
+  phoenixLine: string;
+  edgeworthLine: string;
+}
+
 export interface StageSnapshot {
   currentEvent: CourtEvent | null;
-  preview: CourtPreview | null;
   camera: CameraId;
   isPanning: boolean;
   useActionBg: boolean;
@@ -65,7 +68,6 @@ export interface StageSnapshot {
 export function createInitialSnapshot(initialHp = INITIAL_HP): StageSnapshot {
   return {
     currentEvent: null,
-    preview: null,
     camera: 'judge',
     isPanning: false,
     useActionBg: false,
@@ -100,7 +102,6 @@ export class EventQueueController {
   private snapshot: StageSnapshot;
   private listeners = new Set<(snap: StageSnapshot) => void>();
   private queue: CourtEvent[] = [];
-  private pendingPreview: CourtPreview | null = null;
   private seenSeqs = new Set<number>();
   private isConsuming = false;
   private runId = 0;
@@ -112,12 +113,9 @@ export class EventQueueController {
   private advanceResolve: (() => void) | null = null;
   private autoAdvanceTimer: number | null = null;
 
-  // 即时喊话演出（「等等！」/「看招！」）与去重、免二次点击控制状态
+  // 即时两段式演出（「等等！」/「看招！」/「反驳」）代次与在途任务句柄
   private immediateRunId = 0;
   private immediateActionPromise: Promise<void> | null = null;
-  private suppressNextShoutBanner: BannerType | null = null;
-  private autoContinueNextBeat = false;
-  private immediateDisplayedText: string | null = null;
 
   constructor(initialHp = INITIAL_HP) {
     this.snapshot = createInitialSnapshot(initialHp);
@@ -136,16 +134,8 @@ export class EventQueueController {
   }
 
   private emit(patch: Partial<StageSnapshot>) {
-    const next = { ...this.snapshot, ...patch, queueLength: this.queue.length };
-    // 玩家仍在读上一句或即时演出尚未结束时，暂存最新文字，不能抢镜或提前解锁。
-    next.preview = next.waitingBackend ? this.pendingPreview : null;
-    this.snapshot = next;
+    this.snapshot = { ...this.snapshot, ...patch, queueLength: this.queue.length };
     this.listeners.forEach((fn) => fn(this.snapshot));
-  }
-
-  setPreview(preview: CourtPreview | null) {
-    this.pendingPreview = preview?.text ? preview : null;
-    if (this.snapshot.waitingBackend) this.emit({});
   }
 
   setVoiceLang(lang: Lang) {
@@ -166,13 +156,9 @@ export class EventQueueController {
     this.runId += 1;
     this.immediateRunId += 1;
     this.queue = [];
-    this.pendingPreview = null;
     this.seenSeqs.clear();
     this.isConsuming = false;
     this.immediateActionPromise = null;
-    this.suppressNextShoutBanner = null;
-    this.autoContinueNextBeat = false;
-    this.immediateDisplayedText = null;
     this.clearPacingHandles();
     this.snapshot = createInitialSnapshot(initialHp);
     this.listeners.forEach((fn) => fn(this.snapshot));
@@ -199,24 +185,26 @@ export class EventQueueController {
   }
 
   /**
-   * 点击「反驳陈述」「等等！」或「出示证物」时 0 延迟即时演出：
-   * - `hold_it` / `present`：立即弹出全屏喊话大字 + 成步堂语音 + 白闪震屏，随后切至辩护席并打出追问/说明文字；
-   * - `rebut`：立即切至辩护席（自信态）并在对话框打出用户的反驳语句；
-   * 即时演出结束后若后端事件尚未抵达，自动点亮 `waitingBackend` 合议审理提示胶囊。
+   * 点击「反驳陈述」「等等！」或「出示证物」时 0 延迟两段式即时演出：
+   * - 第 1 段（成步堂）：`hold_it` / `present` 先弹全屏喊话大字 + 语音 + 白闪震屏，再切辩护席打出用户文本或成步堂默认台词；
+   * - 智能判断：第 1 段播完后若后端正式事件已抵达（例如预取秒回），直接跳过第 2 段无缝衔接；
+   * - 第 2 段（御剑）：若后端仍在生成，平滑扫镜至检察席打出御剑固定接话台词自然拖延，播完后端仍未到才点亮顶部轻量胶囊；
+   * 正在播放任意固定台词时绝不被后端事件中途切断，播完后自动衔接正式台词无需用户多点屏幕。
    */
-  triggerImmediateAction(action: 'rebut' | 'hold_it' | 'present', userText?: string) {
+  triggerImmediateAction(
+    action: 'rebut' | 'hold_it' | 'present',
+    userText: string,
+    lines: ImmediateStagingLines
+  ) {
     this.releasePendingPacing();
     const isShout = action === 'hold_it' || action === 'present';
     const banner: BannerType | null =
       action === 'hold_it' ? 'HOLD_IT' : action === 'present' ? 'TAKE_THAT' : null;
     const trimmed = (userText || '').trim();
+    const stage1Text = trimmed || lines.phoenixLine;
     const myRunId = this.runId;
     this.immediateRunId += 1;
     const myImmediateId = this.immediateRunId;
-
-    this.suppressNextShoutBanner = banner;
-    this.autoContinueNextBeat = true;
-    this.immediateDisplayedText = null;
 
     if (isShout && banner) {
       this.emit({
@@ -246,48 +234,67 @@ export class EventQueueController {
       });
     }
 
+    const isStillValid = () =>
+      this.runId === myRunId && this.immediateRunId === myImmediateId;
+
     const runImmediate = async () => {
       if (isShout) {
-        if (!(await this.sleep(BANNER_DURATION_MS, myRunId))) return;
-        if (this.immediateRunId !== myImmediateId) return;
+        if (!(await this.sleep(BANNER_DURATION_MS, myRunId)) || !isStillValid()) return;
       }
 
+      // 第 1 段：平滑切至辩护席成步堂
       const prevCamera = this.snapshot.camera;
       const fromTrack = CAMERA_CONFIGS[prevCamera]?.isTrackCamera ?? false;
-      const shouldPan = fromTrack && prevCamera !== 'defense';
+      const shouldPanToDefense = fromTrack && prevCamera !== 'defense';
 
       this.emit({
         activeBanner: null,
         useActionBg: false,
         camera: 'defense',
-        isPanning: shouldPan,
+        isPanning: shouldPanToDefense,
         speaker: 'phoenix',
         pose: isShout ? 'pointing' : 'confident',
         isTalking: false,
       });
 
-      if (shouldPan) {
-        if (!(await this.sleep(CAMERA_PAN_DURATION_MS, myRunId))) return;
-        if (this.immediateRunId !== myImmediateId) return;
+      if (shouldPanToDefense) {
+        if (!(await this.sleep(CAMERA_PAN_DURATION_MS, myRunId)) || !isStillValid()) return;
         this.emit({ isPanning: false });
       }
 
-      // 若用户填写了反驳/追问/说明且后端尚未推回新事件，立即在对话框逐字展示
-      if (
-        trimmed &&
-        this.queue.length === 0 &&
-        this.runId === myRunId &&
-        this.immediateRunId === myImmediateId
-      ) {
-        this.immediateDisplayedText = trimmed;
-        await this.runTypewriter(trimmed, 'phoenix', myRunId);
+      // 第 1 段台词：打出用户所填内容或成步堂固定过场台词（不中途切断）
+      if (stage1Text && isStillValid()) {
+        await this.runTypewriter(stage1Text, 'phoenix', myRunId);
+        if (!isStillValid()) return;
+        if (!(await this.sleep(AUTO_CONTINUE_BEAT_MS, myRunId)) || !isStillValid()) return;
       }
 
-      // 即时演出结束但服务端新事件仍未到达时，展示「法庭合议审理中…」动态胶囊
+      // 智能判断：若后端正式事件已抵达（如预取秒回），跳过第 2 段御剑拖延台词直接衔接
+      if (this.queue.length > 0 || !isStillValid()) {
+        return;
+      }
+
+      // 第 2 段：后端仍在生成，平滑扫镜至检察席由御剑接话自然拖延
+      if (lines.edgeworthLine) {
+        this.emit({
+          camera: 'prosecution',
+          isPanning: true,
+          speaker: 'edgeworth',
+          pose: action === 'rebut' ? 'thinking' : 'confident',
+          isTalking: false,
+        });
+        if (!(await this.sleep(CAMERA_PAN_DURATION_MS, myRunId)) || !isStillValid()) return;
+        this.emit({ isPanning: false });
+
+        await this.runTypewriter(lines.edgeworthLine, 'edgeworth', myRunId);
+        if (!isStillValid()) return;
+        if (!(await this.sleep(AUTO_CONTINUE_BEAT_MS, myRunId)) || !isStillValid()) return;
+      }
+
+      // 两段固定台词全部播完后，若服务端新事件仍未到达，点亮顶部轻量「法庭合议审理中…」胶囊
       if (
         this.queue.length === 0 &&
-        this.runId === myRunId &&
-        this.immediateRunId === myImmediateId &&
+        isStillValid() &&
         !this.snapshot.awaitUser &&
         !this.snapshot.trialFinished
       ) {
@@ -301,12 +308,7 @@ export class EventQueueController {
       if (this.immediateActionPromise === p) {
         this.immediateActionPromise = null;
       }
-      if (
-        this.runId === myRunId &&
-        this.immediateRunId === myImmediateId &&
-        this.queue.length > 0 &&
-        !this.isConsuming
-      ) {
+      if (isStillValid() && this.queue.length > 0 && !this.isConsuming) {
         void this.consumeLoop();
       }
     });
@@ -316,9 +318,6 @@ export class EventQueueController {
   unlockAfterSubmissionError() {
     this.immediateRunId += 1;
     this.releasePendingPacing();
-    this.suppressNextShoutBanner = null;
-    this.autoContinueNextBeat = false;
-    this.immediateDisplayedText = null;
     this.immediateActionPromise = null;
     if (!this.snapshot.trialFinished && !this.isConsuming) {
       this.emit({
@@ -348,15 +347,12 @@ export class EventQueueController {
       this.queue.push(ev);
     }
 
-    const shown = this.snapshot.preview;
-    this.pendingPreview = null;
+    // 后端正式事件抵达，立即清除顶部等待胶囊并开始串行播放
     this.emit({
       waitingBackend: false,
-      // 预览已切到该角色，正式事件接管时无需回到上一机位再平移一次。
-      ...(shown && shown.speaker === ev.speaker ? { camera: ev.camera, speaker: ev.speaker } : {}),
     });
     if (!this.isConsuming) {
-      void this.consumeLoop(shown);
+      void this.consumeLoop();
     }
   }
 
@@ -407,7 +403,7 @@ export class EventQueueController {
     });
   }
 
-  private async consumeLoop(shown: CourtPreview | null = null) {
+  private async consumeLoop() {
     if (this.isConsuming) return;
     this.isConsuming = true;
     const myRunId = this.runId;
@@ -425,8 +421,7 @@ export class EventQueueController {
       const ev = this.queue.shift()!;
       lastPlayedEvent = ev;
       this.emit({ queueLength: this.queue.length });
-      const prefix = shown?.for_seq === ev.seq && shown.speaker === ev.speaker ? shown.text : '';
-      await this.playSingleEvent(ev, myRunId, prefix);
+      await this.playSingleEvent(ev, myRunId);
     }
 
     if (this.runId !== myRunId) return;
@@ -448,31 +443,11 @@ export class EventQueueController {
     });
   }
 
-  private async playSingleEvent(ev: CourtEvent, myRunId: number, previewText: string) {
+  private async playSingleEvent(ev: CourtEvent, myRunId: number) {
     const prevCamera = this.snapshot.camera;
     const prevHp = this.snapshot.hp;
     const shout = isShoutBanner(ev.banner);
     const verdictBanner = isVerdictBanner(ev.banner);
-
-    // 若前端已 0 延迟播过同类型喊话大字，跳过重复全屏弹字与语音
-    const suppressShout =
-      shout && ev.banner !== null && this.suppressNextShoutBanner === ev.banner;
-    if (suppressShout) {
-      this.suppressNextShoutBanner = null;
-    }
-
-    // 标记本句是否属于「等等！」/「看招！」后应自动流转的过渡台词（免二次点击）
-    const isAutoContinueBeat =
-      !ev.await_user &&
-      !ev.trial_finished &&
-      ev.speaker === 'phoenix' &&
-      (suppressShout ||
-        this.autoContinueNextBeat ||
-        ev.banner === 'HOLD_IT' ||
-        ev.banner === 'TAKE_THAT');
-    if (isAutoContinueBeat) {
-      this.autoContinueNextBeat = false;
-    }
 
     // 初始化本条事件的基础舞台状态
     this.emit({
@@ -480,11 +455,10 @@ export class EventQueueController {
       awaitUser: false,
       waitingForAdvance: false,
       showGavel: false,
-      ...(previewText ? { dialogueVisible: false } : {}),
     });
 
     // 1. 严格执行喊话大字与小字分离：先隐藏对话框，全屏弹出大字 + 播放语音 + 白闪震屏
-    if (shout && ev.banner && !suppressShout) {
+    if (shout && ev.banner) {
       this.emit({
         dialogueVisible: false,
         activeBanner: ev.banner,
@@ -603,37 +577,19 @@ export class EventQueueController {
       if (!(await this.sleep(EVIDENCE_HIGHLIGHT_DELAY_MS, myRunId))) return;
       this.emit({ closeupHighlightReady: true });
       audioManager.playSfx('lightbulb');
-    } else if (ev.type !== 'dialogue' || ev.camera !== 'witness') {
-      // 切离证人席或进入新对话节拍时收起上一次证物特写
-      if (this.snapshot.evidenceCloseup) {
-        this.emit({ evidenceCloseup: null, closeupHighlightReady: false });
-      }
+    } else if (this.snapshot.evidenceCloseup) {
+      // 下一条不带证物特写的事件到来时自然收起上一次特写
+      this.emit({ evidenceCloseup: null, closeupHighlightReady: false });
     }
 
     // 8. 对话框打字机逐字播报
     const cleanText = stripShoutPrefix(ev.text || '', shout);
-    const alreadyShownSameText =
-      this.immediateDisplayedText !== null && cleanText === this.immediateDisplayedText;
-    if (this.immediateDisplayedText !== null) {
-      this.immediateDisplayedText = null;
-    }
 
     if (cleanText.length > 0) {
-      if (alreadyShownSameText || previewText === cleanText) {
-        this.emit({
-          dialogueVisible: true,
-          displayedText: cleanText,
-          fullText: cleanText,
-          isTypingComplete: true,
-          isTalking: false,
-        });
-      } else {
-        const prefix = cleanText.startsWith(previewText) ? previewText : '';
-        await this.runTypewriter(cleanText, ev.speaker, myRunId, prefix);
-        if (this.runId !== myRunId) return;
-      }
+      await this.runTypewriter(cleanText, ev.speaker, myRunId);
+      if (this.runId !== myRunId) return;
 
-      // 判断进入等待人工步进、自动直出下一句还是立即解锁底部交互栏
+      // 判断进入等待人工步进还是立即解锁底部交互栏
       const isTerminalWait = ev.await_user || ev.trial_finished;
       if (isTerminalWait && this.queue.length === 0) {
         // 挂起等待用户输入或结案时，打字结束后立即激活底部交互控件
@@ -642,9 +598,6 @@ export class EventQueueController {
           awaitUser: ev.await_user,
           trialFinished: ev.trial_finished || this.snapshot.trialFinished,
         });
-      } else if (isAutoContinueBeat) {
-        // 「等等！」/「看招！」过渡句播完后短停顿自动直出后续正文，无需用户再点击屏幕
-        if (!(await this.sleep(AUTO_CONTINUE_BEAT_MS, myRunId))) return;
       } else {
         await this.waitForAdvance(myRunId);
         if (this.runId !== myRunId) return;
@@ -657,19 +610,19 @@ export class EventQueueController {
     }
   }
 
-  private runTypewriter(text: string, speaker: SpeakerId, myRunId: number, prefix = ''): Promise<void> {
+  private runTypewriter(text: string, speaker: SpeakerId, myRunId: number): Promise<void> {
     const gender = CHARACTER_THEMES[speaker]?.gender ?? 'male';
     this.emit({
       dialogueVisible: true,
       fullText: text,
-      displayedText: prefix,
+      displayedText: '',
       isTypingComplete: false,
       isTalking: true,
       waitingForAdvance: false,
     });
 
     return new Promise((resolve) => {
-      let index = prefix.length;
+      let index = 0;
       let finished = false;
       let timer: number | null = null;
 

@@ -1,12 +1,10 @@
 import {
   API_ENDPOINTS,
   SSE_EVENT_COURT,
-  SSE_EVENT_PREVIEW,
   SSE_RECONNECT_DELAYS_MS,
 } from '../config/constants';
 import type {
   CourtEvent,
-  CourtPreview,
   RespondRequest,
   RespondResponse,
   StartTrialRequest,
@@ -68,7 +66,6 @@ export async function respondTrial(
 export interface StreamHandlers {
   getLastSeq: () => number;
   onEvent: (ev: CourtEvent) => void;
-  onPreview: (preview: CourtPreview) => void;
   onStatusChange?: (status: 'connecting' | 'open' | 'reconnecting' | 'closed', attempt?: number) => void;
   onFatalError?: () => void;
 }
@@ -93,16 +90,6 @@ export function subscribeTrialStream(threadId: string, handlers: StreamHandlers)
       retryAttempt = 0;
       handlers.onStatusChange?.('open');
     };
-
-    source.addEventListener(SSE_EVENT_PREVIEW, (evt) => {
-      if (source !== es) return;
-      try {
-        const draft = JSON.parse((evt as MessageEvent).data) as CourtPreview;
-        if (draft.for_seq === handlers.getLastSeq() + 1) handlers.onPreview(draft);
-      } catch {
-        // 丢弃异常预览，不影响正式事件的续传游标。
-      }
-    });
 
     source.addEventListener(SSE_EVENT_COURT, (evt) => {
       if (source !== es) return;

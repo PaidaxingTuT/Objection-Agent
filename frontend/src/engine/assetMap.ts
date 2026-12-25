@@ -26,13 +26,6 @@ export const CHARACTER_THEMES: Record<SpeakerId, CharacterTheme> = {
     borderColor: '#fcd34d',
     gender: 'male',
   },
-  ema: {
-    id: 'ema',
-    bgColor: '#065f46',
-    accentColor: '#34d399',
-    borderColor: '#6ee7b7',
-    gender: 'female',
-  },
   system: {
     id: 'system',
     bgColor: '#1e293b',
@@ -181,47 +174,22 @@ export function getSpritePair(speaker: SpeakerId, pose: string): SpritePair | nu
     }
   }
 
-  if (speaker === 'judge') {
-    switch (p) {
-      case 'surprised':
-      case 'damage':
-        return { talk: `${dir}/judge-surprised-talk.gif`, idle: `${dir}/judge-surprised-idle.gif` };
-      case 'warning':
-      case 'desk_slam':
-        return { talk: `${dir}/judge-warning-talk.gif`, idle: `${dir}/judge-warning-idle.gif` };
-      case 'thinking':
-        return { talk: `${dir}/judge-thinking.gif`, idle: `${dir}/judge-thinking.gif`, singleState: true };
-      case 'nodding':
-        return { talk: `${dir}/judge-nodding.gif`, idle: `${dir}/judge-normal-idle.gif`, singleState: true };
-      case 'headshake':
-        return { talk: `${dir}/judge-headshake.gif`, idle: `${dir}/judge-normal-idle.gif`, singleState: true };
-      default:
-        return { talk: `${dir}/judge-normal-talk.gif`, idle: `${dir}/judge-normal-idle.gif` };
-    }
-  }
-
-  // 宝月茜立绘映射
+  // 裁判长立绘映射
   switch (p) {
-    case 'confident':
-      return { talk: `${dir}/ema-confident-talk.gif`, idle: `${dir}/ema-confident-idle.gif` };
-    case 'pumped':
-    case 'pointing':
-      return { talk: `${dir}/ema-pumped-talk.gif`, idle: `${dir}/ema-pumped-idle.gif` };
-    case 'notes':
-    case 'document':
-      return { talk: `${dir}/ema-notes-talk.gif`, idle: `${dir}/ema-notes-idle.gif` };
-    case 'thinking':
-      return { talk: `${dir}/ema-thinking-talk.gif`, idle: `${dir}/ema-thinking-idle.gif` };
     case 'surprised':
-    case 'sweat':
-      return { talk: `${dir}/ema-surprised-talk.gif`, idle: `${dir}/ema-surprised-idle.gif` };
-    case 'cheerful':
-      return { talk: `${dir}/ema-cheerful-talk.gif`, idle: `${dir}/ema-cheerful-idle.gif` };
-    case 'serious':
+    case 'damage':
+      return { talk: `${dir}/judge-surprised-talk.gif`, idle: `${dir}/judge-surprised-idle.gif` };
     case 'warning':
-      return { talk: `${dir}/ema-serious-talk.gif`, idle: `${dir}/ema-serious-idle.gif` };
+    case 'desk_slam':
+      return { talk: `${dir}/judge-warning-talk.gif`, idle: `${dir}/judge-warning-idle.gif` };
+    case 'thinking':
+      return { talk: `${dir}/judge-thinking.gif`, idle: `${dir}/judge-thinking.gif`, singleState: true };
+    case 'nodding':
+      return { talk: `${dir}/judge-nodding.gif`, idle: `${dir}/judge-normal-idle.gif`, singleState: true };
+    case 'headshake':
+      return { talk: `${dir}/judge-headshake.gif`, idle: `${dir}/judge-normal-idle.gif`, singleState: true };
     default:
-      return { talk: `${dir}/ema-normal-talk.gif`, idle: `${dir}/ema-normal-idle.gif` };
+      return { talk: `${dir}/judge-normal-talk.gif`, idle: `${dir}/judge-normal-idle.gif` };
   }
 }
 

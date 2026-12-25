@@ -6,7 +6,6 @@ export const en: LocaleDict = {
     phoenix: 'Phoenix Wright',
     edgeworth: 'Miles Edgeworth',
     judge: 'Judge',
-    ema: 'Ema Skye',
     system: 'Court Record',
   },
   banners: {
@@ -30,8 +29,6 @@ export const en: LocaleDict = {
     warning: 'Warning',
     nodding: 'Nodding',
     headshake: 'Headshake',
-    pumped: 'Pumped',
-    notes: 'Forensics Notes',
   },
   start: {
     courtHeader: 'Courtroom No. 1 · Case Filing',
@@ -62,16 +59,34 @@ export const en: LocaleDict = {
     clickToContinue: 'Click or press Space to continue',
     waitingServer: 'Trial in progress...',
     deliberating: 'Court is deliberating...',
-    speaking: 'Speaking…',
     connecting: 'Connecting to courtroom stream...',
     reconnecting: (n: number) => `Connection lost, retrying (#${n})...`,
     fallbackEvidenceTitle: 'Evidence Closeup',
     fallbackCallout: 'Key evidence region highlighted',
     evidenceTag: 'EVIDENCE',
     gavelFallback: 'ORDER IN THE COURT!',
+    immediateLines: {
+      presentPhoenix:
+        'Take a close look at this decisive piece of evidence—the truth is right here!',
+      presentEdgeworth: [
+        'Hmph... Let us see what kind of evidence the defense is trying to present.',
+        'Oh? Bringing out evidence at a moment like this... Very well, let me inspect it.',
+        'Hmph. I trust this evidence lives up to that dramatic display, Wright.',
+      ],
+      rebutEdgeworth: [
+        'Hmph. Let me examine whether the defense’s argument actually holds water...',
+        'An interesting claim... Let us see if your logic survives scrutiny.',
+      ],
+      holdItPhoenix:
+        'Don’t jump to conclusions yet, Edgeworth! There are still details you haven’t explained!',
+      holdItEdgeworth: [
+        'Hmph... If you insist on pressing the matter, I shall break it down for you.',
+        'Ever the persistent defense attorney... Very well, let me spell out the details.',
+      ],
+    },
   },
   actionBar: {
-    awaitingPrompt: 'Edgeworth objects! Rebut, press with Hold It!, or present evidence:',
+    awaitingPrompt: 'Your turn (Phoenix)! Respond to Edgeworth’s objection:',
     waitingTurn: 'Playing courtroom sequence... wait for the speaker to finish',
     rebutPlaceholder: 'Enter your rebuttal, clarifications, or authorization details...',
     rebutBtn: 'Rebut',

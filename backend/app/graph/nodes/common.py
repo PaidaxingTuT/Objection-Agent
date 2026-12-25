@@ -124,14 +124,19 @@ def build_dialogue_sequence(
     first_flash: bool = False,
     await_user_on_last: bool = False,
     evidence_name: Optional[str] = None,
+    fallback_line: str = "",
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """批量生成多句角色发言对应的 (events, debate_history) 同步序列。"""
+    """批量生成多句角色发言对应的 (events, debate_history) 同步序列（空列表自动兜底，确保 await_user 稳定下发）。"""
+    cleaned_lines = [line.strip() for line in lines if isinstance(line, str) and line.strip()]
+    if not cleaned_lines:
+        cleaned_lines = [fallback_line.strip() or "……"]
+
     events: list[dict[str, Any]] = []
     history: list[dict[str, Any]] = []
     follow_pose = rest_pose or first_pose
-    last_idx = len(lines) - 1
+    last_idx = len(cleaned_lines) - 1
 
-    for idx, line in enumerate(lines):
+    for idx, line in enumerate(cleaned_lines):
         is_first = idx == 0
         is_last = idx == last_idx
         pose = first_pose if is_first else follow_pose
@@ -149,6 +154,7 @@ def build_dialogue_sequence(
                 hp=hp,
                 text=line,
                 await_user=await_user_on_last and is_last,
+                fallback_text=fallback_line if is_first else "",
             )
         )
         history.append(

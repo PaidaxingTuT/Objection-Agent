@@ -3,12 +3,12 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from app.constants import (
+    COURT_NODE_MAX_TOKENS,
     PLAN_FALLBACK_PREVIEW_CHARS,
     REBUTTAL_EVIDENCE_SNIPPET_CHARS,
     TASK_FALLBACK_PREVIEW_CHARS,
 )
 from app.graph.nodes.common import (
-    build_dialogue_sequence,
     find_evidence_by_id,
     format_evidence_for_prompt,
     make_event,
@@ -61,6 +61,7 @@ def make_phoenix_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
                 ],
                 response_model=PhoenixOpeningOutput,
                 temperature=0.4,
+                max_tokens=COURT_NODE_MAX_TOKENS,
                 ui_lang=ui_lang,
                 fallback_factory=lambda: PhoenixOpeningOutput(
                     opening_line=t(
@@ -112,7 +113,7 @@ def make_phoenix_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
         forensics_block = ""
         if latest_forensics:
             forensics_block = (
-                f"\n宝月茜科学鉴证报告：\n"
+                f"\n图片证物视觉分析报告：\n"
                 f"- 画面概要：{latest_forensics.get('summary')}\n"
                 f"- 提取文字：{latest_forensics.get('extracted_text')}\n"
                 f"- 核心事实/授权结论：{latest_forensics.get('authorization_or_fact')}\n"
@@ -145,6 +146,7 @@ def make_phoenix_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
             ],
             response_model=PhoenixRebuttalOutput,
             temperature=0.4,
+            max_tokens=COURT_NODE_MAX_TOKENS,
             ui_lang=ui_lang,
             fallback_factory=lambda: PhoenixRebuttalOutput(
                 rebuttal_lines=[user_msg or t(ui_lang, "phoenix_rebuttal_fallback")],
@@ -155,57 +157,37 @@ def make_phoenix_node(gateway: LLMGateway) -> Callable[[CourtState], Any]:
             ),
         )
 
-        # 若宝月茜鉴证前已由成步堂喊过「看招！」，避免连续两次重复弹出 TAKE_THAT
-        if presented_is_image:
-            first_banner = "OBJECTION" if output.banner == "OBJECTION" else None
-        elif action == "present":
-            first_banner = "TAKE_THAT"
-        else:
-            first_banner = output.banner or "OBJECTION"
-
-        first_sfx = (
-            "take_that"
-            if first_banner == "TAKE_THAT"
-            else ("objection" if first_banner == "OBJECTION" else None)
-        )
-        first_bgm = "pursuit" if (presented_is_image or action == "present") else "objection"
-
-        events, history = build_dialogue_sequence(
-            output.rebuttal_lines,
-            speaker="phoenix",
-            camera="defense",
-            hp=hp,
-            first_pose="pointing",
-            rest_pose="confident",
-            first_banner=first_banner,
-            first_sfx=first_sfx,
-            first_bgm=first_bgm,
-            first_shake=bool(first_banner),
-            first_flash=bool(first_banner),
-            evidence_name=presented_ev.get("name") if presented_ev else None,
-        )
-
-        # 紧接御剑受击/震惊反应镜头，增强控辩交锋节奏
+        # 玩家扮演成步堂已在前端当庭发言，后端不再重复下发 phoenix 事件，直接产出御剑受击/回应事件
+        player_banner = "TAKE_THAT" if action == "present" else "OBJECTION"
+        reaction_bgm = "pursuit" if (presented_is_image or action == "present") else "objection"
         reaction_sfx = "shock" if output.edgeworth_reaction_pose in ("damage", "surprised") else None
-        events.append(
+        events = [
             make_event(
                 speaker="edgeworth",
                 camera="prosecution",
                 pose=output.edgeworth_reaction_pose,
                 sfx=reaction_sfx,
-                bgm="keep",
+                bgm=reaction_bgm,
                 shake=output.edgeworth_reaction_pose == "damage",
                 hp=hp,
                 text=output.edgeworth_reaction_line,
+                fallback_text=t(ui_lang, "edgeworth_reaction_fallback"),
             )
-        )
-        history.append(
+        ]
+        history = [
+            make_history_entry(
+                speaker="phoenix",
+                text=user_msg or output.rebuttal_lines[0],
+                pose="pointing",
+                banner=player_banner,
+                evidence_name=presented_ev.get("name") if presented_ev else None,
+            ),
             make_history_entry(
                 speaker="edgeworth",
                 text=output.edgeworth_reaction_line,
                 pose=output.edgeworth_reaction_pose,
-            )
-        )
+            ),
+        ]
 
         return {
             "plan": output.updated_plan,

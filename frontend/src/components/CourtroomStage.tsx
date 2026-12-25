@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CameraId, Lang, SpeakerId } from '../types/protocol';
+import type { Lang } from '../types/protocol';
 import type { StageSnapshot } from '../engine/eventQueue';
 import type { LocaleDict } from '../i18n/locales/zh';
 import { CameraTrack } from './CameraTrack';
@@ -7,14 +7,6 @@ import { BannerOverlay } from './BannerOverlay';
 import { GavelOverlay } from './GavelOverlay';
 import { EvidenceCloseup } from './EvidenceCloseup';
 import { DialogueBox } from './DialogueBox';
-
-const PREVIEW_CAMERA: Record<SpeakerId, CameraId> = {
-  phoenix: 'defense',
-  edgeworth: 'prosecution',
-  judge: 'judge',
-  ema: 'witness',
-  system: 'overview',
-};
 
 interface CourtroomStageProps {
   snapshot: StageSnapshot;
@@ -37,8 +29,6 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
   onAdvance,
   bottomPanel,
 }) => {
-  const { preview } = snapshot;
-  const speaker = preview?.speaker ?? snapshot.speaker;
   return (
     <div
       key={snapshot.shakeKey}
@@ -49,18 +39,18 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
     >
       {/* 第 1~3 层：背景、角色立绘、前景桌台与横向平移轨道 */}
       <CameraTrack
-        camera={preview ? PREVIEW_CAMERA[speaker] : snapshot.camera}
+        camera={snapshot.camera}
         isPanning={snapshot.isPanning}
         useActionBg={snapshot.useActionBg}
-        speaker={speaker}
-        pose={preview ? 'normal' : snapshot.pose}
-        isTalking={Boolean(preview) || snapshot.isTalking}
+        speaker={snapshot.speaker}
+        pose={snapshot.pose}
+        isTalking={snapshot.isTalking}
         dict={dict}
       />
 
       {/* 第 4a 层：证物特写窗 + 弹跳指证小手指 */}
       <EvidenceCloseup
-        data={preview ? null : snapshot.evidenceCloseup}
+        data={snapshot.evidenceCloseup}
         highlightReady={snapshot.closeupHighlightReady}
         dict={dict}
       />
@@ -90,10 +80,10 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
       {/* 第 5 层：底部垂直堆叠区（经典 NDS 对话框稳居输入框/结案栏正上方，零重叠） */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2.5 px-3 pb-3 sm:px-6 sm:pb-4">
         <DialogueBox
-          visible={(Boolean(preview) || snapshot.dialogueVisible) && !snapshot.activeBanner && !snapshot.showGavel}
-          speaker={speaker}
-          text={preview?.text ?? snapshot.displayedText}
-          isTypingComplete={!preview && snapshot.isTypingComplete}
+          visible={snapshot.dialogueVisible && !snapshot.activeBanner && !snapshot.showGavel}
+          speaker={snapshot.speaker}
+          text={snapshot.displayedText}
+          isTypingComplete={snapshot.isTypingComplete}
           waitingForAdvance={snapshot.waitingForAdvance}
           dict={dict}
           onAdvance={onAdvance}
@@ -115,13 +105,13 @@ export const CourtroomStage: React.FC<CourtroomStageProps> = ({
         </div>
       )}
 
-      {/* 生成期间保留状态提示，只有正式台词允许步进。 */}
+      {/* 后端合议审理中动态胶囊（仅顶部轻提示，绝不修改或切断对话框当前文字） */}
       {snapshot.waitingBackend && streamStatus !== 'reconnecting' && (
         <div className="pointer-events-none absolute top-16 left-1/2 z-40 -translate-x-1/2">
           <div className="flex items-center gap-2.5 rounded-sm border-2 border-amber-400/75 bg-[#081329]/92 px-4 py-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.75)] backdrop-blur-xs">
             <span className="h-2 w-2 animate-ping rounded-full bg-amber-400" />
             <span role="status" className="font-pixel text-xs tracking-wider text-amber-100 sm:text-sm">
-              {preview ? dict.stage.speaking : dict.stage.deliberating}
+              {dict.stage.deliberating}
             </span>
           </div>
         </div>

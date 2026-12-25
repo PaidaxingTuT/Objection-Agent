@@ -39,7 +39,7 @@ export interface RespondResponse {
 
 export type EventType = 'dialogue' | 'evidence_closeup' | 'verdict' | 'error';
 
-export type SpeakerId = 'phoenix' | 'edgeworth' | 'judge' | 'ema' | 'system';
+export type SpeakerId = 'phoenix' | 'edgeworth' | 'judge' | 'system';
 
 export type CameraId = 'defense' | 'prosecution' | 'judge' | 'witness' | 'overview';
 
@@ -91,13 +91,6 @@ export interface EvidenceCloseupData {
   highlight_box?: HighlightBox | null;
   pointer?: PointerCoord | null;
   callout?: string | null;
-}
-
-/** 指向下一条正式事件的预览快照。空文本表示撤回。 */
-export interface CourtPreview {
-  for_seq: number;
-  speaker: SpeakerId;
-  text: string;
 }
 
 export interface CourtEvent {

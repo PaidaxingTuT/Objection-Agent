@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 UiLang = Literal["zh", "ja", "en"]
 EventType = Literal["dialogue", "evidence_closeup", "verdict", "error"]
-Speaker = Literal["phoenix", "edgeworth", "judge", "ema", "system"]
+Speaker = Literal["phoenix", "edgeworth", "judge", "system"]
 Camera = Literal["defense", "prosecution", "judge", "witness", "overview"]
 Pose = Literal[
     "normal",
@@ -22,8 +22,6 @@ Pose = Literal[
     "document",
     "nodding",
     "headshake",
-    "pumped",
-    "notes",
 ]
 Banner = Literal["OBJECTION", "HOLD_IT", "TAKE_THAT", "GUILTY", "NOT_GUILTY"]
 Sfx = Literal[

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from app.constants import DEFAULT_MAX_TURNS
+from app.constants import COURT_NODE_MAX_TOKENS, DEFAULT_MAX_TURNS
 from app.graph.nodes.common import (
     build_dialogue_sequence,
     format_evidence_for_prompt,
@@ -73,7 +73,7 @@ def make_judge_node(
         forensics_block = ""
         if latest_forensics:
             forensics_block = (
-                f"\n宝月茜科学鉴证报告：\n"
+                f"\n图片证物视觉分析报告：\n"
                 f"- 画面概要：{latest_forensics.get('summary')}\n"
                 f"- 提取文字：{latest_forensics.get('extracted_text')}\n"
                 f"- 核心事实/授权结论：{latest_forensics.get('authorization_or_fact')}\n"
@@ -105,6 +105,7 @@ def make_judge_node(
             ],
             response_model=JudgeVerdictOutput,
             temperature=0.2,
+            max_tokens=COURT_NODE_MAX_TOKENS,
             ui_lang=ui_lang,
             fallback_factory=lambda: JudgeVerdictOutput(
                 accepted=bool((user_action.get("message") or "").strip() or latest_forensics),

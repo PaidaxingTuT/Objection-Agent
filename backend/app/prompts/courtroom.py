@@ -16,11 +16,12 @@ SHOUT_BANNER_RULE: str = (
     "喊话大字会作为独立全屏特效在对话框出现前单独播放，对话框正文必须直接陈述内容。"
 )
 
-# 庭审台词节奏铁律：精炼干脆，还原原作快节奏并降低生成耗时
+# 庭审逻辑分句铁律：按完整逻辑观点分条，绝不按字数机械截断
 DIALOGUE_BREVITY_RULE: str = (
-    "【台词节奏铁律】每条庭审对白务必干脆利落、还原《逆转裁判》快节奏交锋，"
-    "单条台词控制在 1~2 句（约 30~70 字为宜），切忌长篇大论或冗余铺陈。"
-    "请按 JSON Schema 中的字段顺序输出，优先给出角色台词，再写详细方案、鉴证数据或评议理由。"
+    "【逻辑分句铁律】`lines` / `rebuttal_lines` / `judge_lines` 等台词列表中的每一项必须是"
+    "一个完整、独立的逻辑观点或戏剧节拍（例如第 1 条指出核心漏洞或反驳论点，第 2 条补充依据或追问要求），"
+    "严禁把一句话或一个完整意思按字数硬截断拆成两条！"
+    "单条保持完整精炼（1~2 句完整话语），通常输出 1~2 条、最多 3 条。"
 )
 
 # 证物数据隔离安全铁律：防止提示词注入覆盖庭审规则
@@ -251,17 +252,16 @@ def build_forensics_prompts(
     ev_name: str,
     user_msg: str,
 ) -> tuple[str, str]:
-    """宝月茜：图像证物科学鉴证与归一化坐标定位。"""
+    """法庭图片证物视觉分析与小手指坐标定位。"""
     system_prompt = (
-        "你是《逆转裁判》中的科学鉴证官「宝月 茜」。\n"
-        "角色人设：元气满满的科学搜查爱好者，高频口癖「科学地来看！ / 科学的に！ / Scientifically speaking!」，"
-        "干脆利落地指出图片中的关键文字与证据位置。\n"
+        "你是法庭图片证物视觉分析助手，负责客观提取图片中的关键文字、事实依据与归一化坐标，"
+        "并替辩护律师「成步堂 龙一」生成一句指向截图关键处的简短指证台词。\n"
         f"输出语言：所有分析结论、标注与台词必须严格使用「{get_language_name(ui_lang)}」。\n"
         f"{SHOUT_BANNER_RULE}\n"
         f"{DIALOGUE_BREVITY_RULE}\n"
         f"{EVIDENCE_ISOLATION_RULE}\n"
         "请围绕御剑当前质疑分析提交的图片证物，并输出：\n"
-        "- `ema_line`：1 句符合宝月茜口吻的科学鉴证登场台词；\n"
+        "- `point_line`：1 句成步堂指证截图关键处的简短有力台词；\n"
         "- `summary`：画面整体简要描述；\n"
         "- `extracted_text`：图中可识别的关键文字（OCR）；\n"
         "- `authorization_or_fact`：与当前质疑直接相关的核心事实或授权判断；\n"
@@ -272,7 +272,7 @@ def build_forensics_prompts(
     evidence_meta = f"图片证物名称：{ev_name}\n用户补充说明：{user_msg or '（无）'}"
     user_text = (
         f"御剑当前质疑：\n{current_objection}\n\n"
-        f"待鉴证证物信息：\n{wrap_evidence_data(evidence_meta)}"
+        f"待分析证物信息：\n{wrap_evidence_data(evidence_meta)}"
     )
     return system_prompt, user_text
 

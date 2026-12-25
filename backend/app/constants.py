@@ -16,7 +16,6 @@ DEFAULT_SSE_PING_INTERVAL_SEC: float = 15.0
 
 # SSE 协议常量（统一管理，禁止在业务代码中裸拼协议帧）
 SSE_EVENT_COURT: str = "court_event"
-SSE_EVENT_PREVIEW: str = "court_preview"
 SSE_FIELD_ID: str = "id"
 SSE_FIELD_EVENT: str = "event"
 SSE_FIELD_DATA: str = "data"
@@ -83,8 +82,9 @@ COORD_MIN: float = 0.0
 COORD_MAX: float = 100.0
 COORD_SUM_TOLERANCE: float = 100.5
 
-# LLM 网关默认超时与第 3 级结构化提取最大重试次数
+# LLM 网关默认超时、庭审节点最大生成 Token 与第 3 级结构化提取最大重试次数
 DEFAULT_LLM_TIMEOUT_SEC: float = 45.0
+COURT_NODE_MAX_TOKENS: int = 600
 LLM_LEVEL3_MAX_RETRIES: int = 2
 
 # 喊话弹字前缀强清洗规则
