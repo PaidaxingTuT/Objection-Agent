@@ -223,7 +223,7 @@ def make_edgeworth_node(
                 "debate_history": history,
             }
 
-        # 模式 5：裁判长驳回扣血后的乘胜追击（HP > 0）
+        # 模式 5：辩护未能消除质疑，御剑继续追问（HP > 0）
         if mode == "followup":
             system_prompt, user_prompt = build_edgeworth_followup_prompts(
                 ui_lang=ui_lang,

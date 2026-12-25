@@ -9,6 +9,7 @@ from langgraph.types import Command
 from pydantic import BaseModel
 
 from app.graph.builder import build_court_graph
+from app.i18n import get_text
 from app.schemas.agent_outputs import (
     EdgeworthBadgeOutput,
     EdgeworthFollowupOutput,
@@ -40,6 +41,7 @@ class FakeLLMGateway:
     def __init__(self, responses: dict[type[BaseModel], list[BaseModel]]) -> None:
         self._responses = {k: list(v) for k, v in responses.items()}
         self.calls: list[str] = []
+        self.user_prompts: dict[type[BaseModel], str] = {}
 
     async def structured_completion(
         self,
@@ -52,6 +54,8 @@ class FakeLLMGateway:
         fallback_factory: Optional[Callable[[], T]] = None,
     ) -> T:
         self.calls.append(response_model.__name__)
+        if messages:
+            self.user_prompts[response_model] = messages[-1]["content"]
         queue = self._responses.get(response_model)
         if queue:
             return queue.pop(0)  # type: ignore[return-value]
@@ -164,7 +168,10 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
             ],
             PhoenixRebuttalOutput: [
                 PhoenixRebuttalOutput(
-                    rebuttal_lines=["看招！截图已经证明负责人批准并完成了备份！"],
+                    rebuttal_lines=[
+                        "看招！请看截图红框处，上面清清楚楚写着批准删除！",
+                        "同一条消息还写了备份位置，授权和备份都指向测试库！",
+                    ],
                     updated_plan="1. Verified boss approval 2. Backup at s3://bak 3. Dry-run delete",
                     banner="TAKE_THAT",
                     edgeworth_reaction_line="唔……竟然真的有截图授权！",
@@ -184,13 +191,13 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
                     reasoning="授权明确，但仍需确认回滚窗口",
                     trigger_autopsy_twist=True,
                     autopsy_twist_reason="缺少回滚窗口与外键级联检查",
-                    judge_lines=["授权截图确实可信……"],
+                    phoenix_analysis="同一条消息还写了备份位置，授权和备份都指向测试库！",
                 ),
                 JudgeVerdictOutput(
                     accepted=True,
                     reasoning="回滚窗口与外键检查已完备",
                     trigger_autopsy_twist=True,  # Must NOT trigger a second time!
-                    judge_lines=["辩护方彻底补齐了所有边界条件！"],
+                    phoenix_analysis="所以即使发现关联数据异常，我也能用快照恢复！",
                 ),
             ],
             EdgeworthFollowupOutput: [
@@ -241,7 +248,7 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
     assert any(e["speaker"] == "edgeworth" and e["pose"] == "shrug" for e in events3)
     assert events3[0]["evidence_closeup"]["evidence_id"] == "badge"
 
-    # 4. Present image evidence -> Forensics evidence_closeup (phoenix pointing + pointer) + Edgeworth reaction + Judge Autopsy Twist
+    # 4. 图片指证后由成步堂说明证据的意义，御剑接着提出新的疑点。
     events4, interrupted4 = await _collect_updates(
         graph,
         Command(
@@ -274,15 +281,26 @@ async def test_full_flow_hold_it_badge_forensics_autopsy_twist_and_not_guilty() 
     assert state_after_twist["autopsy_twist_used"] is True
     assert state_after_twist["objection_category"] == "autopsy_twist"
 
-    # 5. 反转只能触发一次，再次反驳成功后直接由御剑回应 -> 裁判长宣判结案（无重复成步堂事件）
+    assert [e["speaker"] for e in events4] == ["phoenix", "phoenix", "edgeworth", "edgeworth"]
+    assert events4[1]["text"] == "同一条消息还写了备份位置，授权和备份都指向测试库！"
+    assert events4[-1]["await_user"] is True
+    assert [entry["text"] for entry in state_after_twist["debate_history"][-5:]] == [
+        "老板授权截图在此！", *(e["text"] for e in events4)
+    ]
+
+    # 5. 反转只触发一次。成步堂回应御剑并得出结论，裁判长只宣判。
     events5, interrupted5 = await _collect_updates(
         graph,
         Command(resume={"action": "rebut", "message": "已加30分钟快照回滚窗口和外键检查。"}),
         tid,
     )
     assert interrupted5 is False
-    assert not any(e["speaker"] == "phoenix" for e in events5)
-    assert events5[0]["speaker"] == "edgeworth"
+    assert [e["speaker"] for e in events5] == ["phoenix", "edgeworth", "phoenix", "judge"]
+    assert events5[0]["text"] == "我们已经补充了30分钟快照回滚窗口与外键检查！"
+    assert events5[0]["banner"] is None
+    assert events5[2]["text"] == "所以即使发现关联数据异常，我也能用快照恢复！"
+    assert events5[0]["camera"] == events5[2]["camera"] == "defense"
+    assert events5[-1]["text"] == "本庭宣判「无罪」！退庭！"
     assert events5[-1]["type"] == "verdict"
     assert events5[-1]["banner"] == "NOT_GUILTY"
     assert events5[-1]["trial_finished"] is True
@@ -333,7 +351,6 @@ async def test_forensics_invalid_coordinates_fallback_to_none() -> None:
                     accepted=True,
                     reasoning="证据有效",
                     trigger_autopsy_twist=False,
-                    judge_lines=["裁决成立！"],
                 )
             ],
         }
@@ -363,6 +380,70 @@ async def test_forensics_invalid_coordinates_fallback_to_none() -> None:
     closeup = [e for e in events if e["type"] == "evidence_closeup"][0]
     assert closeup["evidence_closeup"]["highlight_box"] is None
     assert closeup["evidence_closeup"]["pointer"] is None
+
+
+@pytest.mark.asyncio
+async def test_present_text_without_message_continues_from_existing_code() -> None:
+    statement = get_text("zh", "phoenix_present")
+    analysis = "输入的 3 是字符串，直接求平方会报错。我会先把它转成整数。"
+    gateway = FakeLLMGateway({
+        EdgeworthReviewOutput: [EdgeworthReviewOutput(
+            should_object=True, lines=["输入的类型确定了吗？"], category="logic_flaw"
+        )],
+        PhoenixRebuttalOutput: [PhoenixRebuttalOutput(
+            rebuttal_lines=[statement, analysis, analysis],
+            updated_plan="先转换输入类型再求平方。",
+            edgeworth_reaction_line="原来如此。",
+        )],
+        JudgeVerdictOutput: [JudgeVerdictOutput(accepted=True, reasoning="已说明输入类型")],
+    })
+    graph = build_court_graph(gateway)
+    tid = "trial_text"
+    state = _initial_state("修复求平方时报错的问题")
+    state["evidence"].append({"id": "src", "kind": "file", "name": "calc.py", "content": "input() ** 2"})
+    await _collect_updates(graph, state, tid)
+    events, interrupted = await _collect_updates(
+        graph,
+        Command(resume={
+            "action": "present",
+            "new_evidence": {"id": "spec", "kind": "text", "name": "用例", "content": "输入 3 应得到 9"},
+        }),
+        tid,
+    )
+    assert not interrupted
+    prompt = gateway.user_prompts[PhoenixRebuttalOutput]
+    assert "input() ** 2" in prompt and prompt.count("输入 3 应得到 9") == 1
+    assert analysis in gateway.user_prompts[JudgeVerdictOutput]
+    assert [e["speaker"] for e in events] == ["phoenix", "edgeworth", "judge"]
+    assert events[0]["text"] == analysis
+    assert events[-1]["banner"] == "NOT_GUILTY"
+    history = graph.get_state({"configurable": {"thread_id": tid}}).values["debate_history"]
+    assert history[-4]["text"] == statement and history[-4]["evidence_name"] == "用例"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lang", ["zh", "ja", "en"])
+async def test_empty_analysis_still_shows_damage_before_turn_limit_verdict(lang: str) -> None:
+    gateway = FakeLLMGateway({
+        PhoenixRebuttalOutput: [PhoenixRebuttalOutput(
+            rebuttal_lines=[" ", "Objection! OK!"], updated_plan="OK", edgeworth_reaction_line="…"
+        )],
+        JudgeVerdictOutput: [JudgeVerdictOutput(accepted=False, reasoning="内部判定", phoenix_analysis=" ")],
+    })
+    graph = build_court_graph(gateway, max_turns=1)
+    tid = f"trial_limit_{lang}"
+    start, _ = await _collect_updates(graph, _initial_state("test", lang), tid)
+    events, interrupted = await _collect_updates(
+        graph, Command(resume={"action": "rebut", "message": "OK"}), tid
+    )
+    assert not interrupted
+    assert [e["speaker"] for e in events] == ["edgeworth", "phoenix", "judge"]
+    assert events[1]["text"] == get_text(lang, "phoenix_gap_fallback")
+    assert events[1]["sfx"] == "damage" and events[1]["hp"] == events[-1]["hp"] == 4
+    assert [e["text"] for e in start + events if e["speaker"] == "judge"] == [
+        get_text(lang, "court_in_session"), get_text(lang, "verdict_guilty")
+    ]
+    assert events[-1]["banner"] == "GUILTY" and events[-1]["trial_finished"]
 
 
 @pytest.mark.asyncio
@@ -399,7 +480,7 @@ async def test_guilty_when_hp_reaches_zero_ends_with_verdict() -> None:
                     accepted=False,
                     reasoning="没有实质依据",
                     trigger_autopsy_twist=False,
-                    judge_lines=["辩护方不得强词夺理！"],
+                    phoenix_analysis="（糟了……我只有口头保证，根本没有书面授权！）",
                 )
                 for _ in range(5)
             ],
@@ -424,10 +505,19 @@ async def test_guilty_when_hp_reaches_zero_ends_with_verdict() -> None:
             Command(resume={"action": "rebut", "message": f"强词夺理第{i+1}次"}),
             tid,
         )
+        damage = [e for e in last_events if e["sfx"] == "damage"]
+        assert len(damage) == 1
+        assert damage[0]["speaker"] == "phoenix" and damage[0]["camera"] == "defense"
+        assert damage[0]["text"] == "（糟了……我只有口头保证，根本没有书面授权！）"
+        assert damage[0]["hp"] == 4 - i
+        assert damage[0]["shake"] and damage[0]["flash"]
         if i < 4:
             assert interrupted is True
+            assert all(e["speaker"] != "judge" for e in last_events)
+            assert last_events[-1]["speaker"] == "edgeworth" and last_events[-1]["await_user"]
         else:
             assert interrupted is False
+            assert [e["text"] for e in last_events if e["speaker"] == "judge"] == ["本庭宣判「有罪」！退庭！"]
 
     assert any(e["type"] == "verdict" and e["banner"] == "GUILTY" and e["trial_finished"] for e in last_events)
     assert last_events[-1]["type"] == "verdict"

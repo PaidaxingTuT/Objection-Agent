@@ -7,7 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from app.constants import BADGE_EVIDENCE_ID, DEFAULT_INITIAL_HP, DEFAULT_MAX_TURNS
-from app.graph.nodes.common import find_evidence_by_id
+from app.graph.nodes.common import find_evidence_by_id, make_history_entry, t
 from app.graph.nodes.edgeworth import make_edgeworth_node
 from app.graph.nodes.forensics import make_forensics_node
 from app.graph.nodes.judge import make_judge_node
@@ -52,8 +52,20 @@ def _human_gate_node(state: CourtState) -> dict[str, Any]:
     elif action == "present" and evidence_id == BADGE_EVIDENCE_ID:
         updates["edgeworth_mode"] = "badge"
     else:
-        # 若本轮未出示图片证物，则清空上一轮残留的视觉鉴证报告
+        # 前端已播放玩家发言，先记入历史，确保它排在图片指证和辩方分析之前。
         target_ev = find_evidence_by_id(evidence, evidence_id)
+        statement = (action_dict.get("message") or "").strip()
+        if not statement and action == "present":
+            statement = t(state["ui_lang"], "phoenix_present")
+        updates["debate_history"] = [
+            make_history_entry(
+                speaker="phoenix",
+                text=statement,
+                pose="pointing",
+                banner="TAKE_THAT" if action == "present" else "OBJECTION",
+                evidence_name=target_ev.get("name") if target_ev else None,
+            )
+        ]
         if not (action == "present" and target_ev and target_ev.get("kind") == "image"):
             updates["latest_forensics"] = None
 
@@ -61,7 +73,7 @@ def _human_gate_node(state: CourtState) -> dict[str, Any]:
 
 
 def _route_after_phoenix(state: CourtState) -> Literal["edgeworth", "judge"]:
-    """成步堂首回合后进入御剑审查，反驳回合后进入裁判长裁决。"""
+    """成步堂首回合后进入御剑审查，反驳回合后在后台核验回应。"""
     return "edgeworth" if state.get("user_action") is None else "judge"
 
 

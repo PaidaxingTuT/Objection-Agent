@@ -69,7 +69,9 @@ class ForensicsVisionOutput(BaseModel):
 
 class JudgeVerdictOutput(BaseModel):
     accepted: bool
-    judge_lines: list[str] = Field(..., min_length=1)
     reasoning: str
+    phoenix_analysis: str = Field(
+        default="", description="成步堂回应御剑的结论或自省。论证已完整且无需补充时留空。"
+    )
     trigger_autopsy_twist: bool = False
     autopsy_twist_reason: str = ""

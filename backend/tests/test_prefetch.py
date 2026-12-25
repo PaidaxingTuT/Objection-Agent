@@ -86,7 +86,6 @@ class CountingStubGateway:
                 accepted=True,
                 reasoning="已清晰补充约束",
                 trigger_autopsy_twist=False,
-                judge_lines=["辩护方补充明确，本庭采纳！"],
             )  # type: ignore[return-value]
         raise AssertionError(f"Unexpected model: {name}")
 

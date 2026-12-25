@@ -57,7 +57,7 @@ async def test_health_and_full_rest_sse() -> None:
             ],
             PhoenixRebuttalOutput: [
                 PhoenixRebuttalOutput(
-                    rebuttal_lines=["采用 JWT 认证和 SQLite 轻量存储！"],
+                    rebuttal_lines=["使用 JWT + SQLite", "由 JWT 确认身份，再按用户 ID 查询 SQLite，待办就不会串到别人的账号。"],
                     updated_plan="1. JWT auth 2. SQLite storage 3. CRUD routes",
                     banner="OBJECTION",
                     edgeworth_reaction_line="哼，这倒还算明确。",
@@ -69,7 +69,7 @@ async def test_health_and_full_rest_sse() -> None:
                     accepted=True,
                     reasoning="技术选型已清晰明确",
                     trigger_autopsy_twist=False,
-                    judge_lines=["技术栈已明确，本庭采纳！"],
+                    phoenix_analysis="所以，每次读写都得先核对待办的归属！",
                 )
             ],
         }
@@ -129,6 +129,15 @@ async def test_health_and_full_rest_sse() -> None:
         assert "text/event-stream" in stream_all.headers["content-type"]
         all_events = _parse_sse_events(stream_all.text)
         assert [e["seq"] for e in all_events] == list(range(1, len(all_events) + 1))
+        assert [e["type"] for e in all_events if e["speaker"] == "judge"] == ["dialogue", "verdict"]
+        response = all_events[len(seqs):]
+        assert [e["speaker"] for e in response] == ["phoenix", "edgeworth", "phoenix", "judge"]
+        assert response[0]["text"].startswith("由 JWT 确认身份")
+        assert response[2]["text"] == "所以，每次读写都得先核对待办的归属！"
+        assert all(e["text"] not in ("使用 JWT + SQLite", "技术选型已清晰明确") for e in response)
+        assert [entry["text"] for entry in session.debate_history[-5:]] == [
+            "使用 JWT + SQLite", *(e["text"] for e in response)
+        ]
         assert all_events[-1]["type"] == "verdict"
         assert all_events[-1]["trial_finished"] is True
         assert all_events[-1]["banner"] == "NOT_GUILTY"

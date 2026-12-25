@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from app.constants import PROMPT_EVIDENCE_SNIPPET_CHARS
+from app.graph.state import CourtState
 from app.i18n import get_text
-from app.llm.sanitizer import sanitize_dialogue_text
+from app.llm.sanitizer import sanitize_dialogue_text, strip_leading_shout
 from app.schemas.events import (
     Banner,
     Bgm,
@@ -22,6 +23,33 @@ from app.schemas.events import (
 def t(ui_lang: UiLang, key: str, **kwargs: Any) -> str:
     """便捷获取指定界面语言的本地化文案。"""
     return get_text(ui_lang, key, **kwargs)
+
+
+def current_exchange(state: CourtState) -> list[dict[str, Any]]:
+    """取本轮玩家发言和随后的指证、控辩对话，避免跨回合去重。"""
+    history = state.get("debate_history", [])
+    for index in range(len(history) - 1, -1, -1):
+        entry = history[index]
+        if entry["speaker"] == "phoenix" and entry.get("banner") in ("OBJECTION", "TAKE_THAT"):
+            return history[index:]
+    return []
+
+
+def new_phoenix_lines(lines: list[str], exchange: list[dict[str, Any]]) -> list[str]:
+    """喊话已在前端播放，只保留本轮尚未说过的有效台词。"""
+
+    def line_key(text: str) -> str:
+        return text.rstrip("。！？.!?… ").casefold()
+
+    seen = {line_key(entry["text"]) for entry in exchange}
+    result = []
+    for line in lines:
+        text = strip_leading_shout(line, banner="OBJECTION")
+        key = line_key(text)
+        if key and key not in seen:
+            result.append(text)
+            seen.add(key)
+    return result
 
 
 def format_evidence_for_prompt(evidence: list[dict[str, Any]]) -> str:
